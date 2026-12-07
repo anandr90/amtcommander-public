@@ -1,0 +1,56 @@
+name: Verify
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: {go-version-file: go.mod}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: go build -o "$RUNNER_TEMP/amtcommander" ./cmd/amtcommander
+      - name: Test the full simulator in Chromium
+        env:
+          AMTCOMMANDER_URL: http://127.0.0.1:8234
+        run: |
+          for spec in web/tests/*.spec.ts; do
+            export AMTC_STATE_DIR="$(mktemp -d)"
+            "$RUNNER_TEMP/amtcommander" > "$AMTC_STATE_DIR/server.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent "$AMTCOMMANDER_URL/healthz"
+            npm --prefix web run test:browser -- "$(basename "$spec")"
+            kill "$pid"
+            wait "$pid"
+            trap - EXIT
+          done
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build --platform linux/amd64 -t amtcommander:test .

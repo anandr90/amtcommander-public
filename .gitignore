@@ -1,0 +1,33 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+.secrets/
+credentials.local.*
+
+# Go output
+/bin/
+*.test
+coverage.out
+
+# Browser dependencies and generated output
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+.DS_Store
+
+# Local fleet state and key material
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.pem
+*.p12
+*.pfx
+*.kubeconfig
+/state/

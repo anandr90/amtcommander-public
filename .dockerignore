@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+bin
+.env*
+.secrets
+*.sqlite*
+*.db
+*.key
+*.pem
+*.p12
+*.pfx
+state

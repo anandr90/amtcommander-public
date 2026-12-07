@@ -1,0 +1,19 @@
+# Desktop and Serial sessions
+
+Desktop and Serial require a verified machine with the selected capability. Only one console session can reserve a machine at a time, across both modes. A session starts in view-only mode. Input requires explicit capture and a current capture token. The broker rechecks the machine’s current verification and credential binding before forwarding each input frame. Focus loss, a hidden page, disconnect, and Shift + Esc release control. If a connection drops while a key or mouse button is held, the broker attempts to release it. If that fails, the next Desktop capture for the same managed endpoint requires a successful release before input is enabled.
+
+| Same-origin request | Result |
+|---|---|
+| POST /api/machines/{id}/sessions | `{"mode":"desktop"}` or `{"mode":"serial"}`. Returns `{id,state,expiresAt,simulated,ticket?}`. State is `ticket` or `consent_required`. |
+| POST /api/sessions/{id}/consent | `{"code":"123456"}` with the code the person at the host reads from its display. Returns a single-use ticket when AMT accepts the code. |
+| GET /api/sessions/{id}/stream | WebSocket. Supply the subprotocols `amt-console-v1` and the single-use ticket, in that order. The response selects `amt-console-v1`. |
+| POST /api/sessions/{id}/renew | Rechecks operator and machine ownership and renews the console lease. Returns `{expiresAt}`. |
+| DELETE /api/sessions/{id} | Disconnects and discards pending consent or input state. |
+
+The ticket expires after 15 seconds and is bound to a same-site browser cookie, the authenticated operator, the machine and the selected mode. A socket needs authenticated lease renewal within 40 seconds. The app requests renewal every 12 seconds. A session lasts up to 30 minutes. The authorization service and its cache determine when an external group change becomes visible to renewal.
+
+Live sessions require an enrolled firmware UUID. With the default TLS transport, the broker reads it again over authenticated WS-Man on TCP 16993. Direct redirection on TCP 16995 must present the same verified leaf certificate from the same peer IP before Digest authentication. Both channels verify the leaf against the enrolled address and configured trust roots. Devices that present different certificates on the two ports cannot open a session. Desktop checks firmware consent over the verified WS-Man connection and uses a fresh prompt when required. The viewer requests Intel's 8-bit raw framebuffer with incremental refresh so it works with a Content Security Policy that disallows eval. Serial uses the firmware's redirection authentication and a terminal in the same browser origin.
+
+Setting `AMTC_TRANSPORT=legacy` explicitly selects the legacy ports for the entire fleet. The broker checks the enrolled UUID over HTTP Digest on TCP 16992, then uses Digest redirection on TCP 16994 at the same allowlisted IP. Firmware can close the initial Digest challenge, so the broker permits one reconnect to that same IP before the UUID is read. Subsequent consent requests use the authenticated connection, with one attempt per mutation. Legacy traffic between the app and AMT is unencrypted. The UUID and IP checks provide continuity, while TLS provides cryptographic device identity. See [Intel AMT manageability ports](https://software.intel.com/sites/manageability/AMT_Implementation_and_Reference_Guide/WordDocuments/manageabilityports.htm).
+
+The simulator provides a 720 × 405 desktop and a serial echo console through the same application lease and input protocol. Matching-name TLS, mismatched SANs and peer certificates, an unknown trust root, a changed UUID, Digest framing, firmware consent and lease ownership have automated fixture tests. Real boot frames, firmware-specific consent, and the physical SOL configuration require a named hardware test.
