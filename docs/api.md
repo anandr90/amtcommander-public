@@ -24,3 +24,5 @@ After a current authenticated probe, the `desktop` and `serial` flags indicate w
 The transport refers to the connection from the application server to AMT devices. Legacy management and console traffic are unencrypted. Browser API and WebSocket traffic use the application's HTTPS origin and Authentik in live mode.
 
 The simulator accepts **node-01.example.test** (reachable), **offline.example.test** (unreachable), **pending.example.test** (recovers on the second probe) and **untrusted.example.test** (certificate error). Both username and password are required. The password `rejected` produces a credential failure. Simulation is local and never dials these addresses.
+
+The read-only `GET /healthz` endpoint returns HTTP 204 when the web service is responding. Use the machine's latest authenticated observation to check device reachability.
