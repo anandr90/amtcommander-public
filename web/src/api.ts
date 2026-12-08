@@ -136,6 +136,8 @@ export const api = {
     request<void>(machinePath(id), { method: 'DELETE', body: { expectedName: name, expectedAddress: address } }),
   renameMachine: (id: string, name: string) => request<Machine>(machinePath(id), { method: 'PUT', body: { name } }),
   retry: (id: string) => request<{ attemptId: string }>(machinePath(id) + '/retry', { method: 'POST' }),
+  enableKvm: (id: string, expectedAddress: string, allowListener: boolean) =>
+    request<Machine>(machinePath(id) + '/kvm/enable', { method: 'POST', body: { expectedAddress, allowListener } }),
   power: (id: string, action: PowerAction, expectedAddress: string, key: string) => request<Operation>(machinePath(id) + '/power-actions', { method: 'POST', body: { action, expectedAddress }, key }),
   operation: (id: string, signal?: AbortSignal) => request<Operation>('/operations/' + encodeURIComponent(id), { signal }),
 };

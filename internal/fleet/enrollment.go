@@ -272,8 +272,8 @@ func (s *Service) commitDraft(ctx context.Context, actor, machineID, checkID str
 		if err != nil {
 			return Machine{}, err
 		}
-		if job, busy := s.jobs[m.ID]; busy && job.power {
-			return Machine{}, conflict("wait for power dispatch before editing the machine configuration")
+		if job, busy := s.jobs[m.ID]; busy && job.mutation {
+			return Machine{}, conflict("wait for the current machine operation to finish before editing the machine configuration")
 		}
 	} else {
 		m.ID, err = randomID()

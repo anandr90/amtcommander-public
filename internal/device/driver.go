@@ -87,10 +87,12 @@ func (o *oneDispatch) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.New("authenticated dispatch unavailable or already attempted")
 	}
 	o.used = true
-	return o.next.RoundTrip(req)
+	dispatch := req.Clone(req.Context())
+	dispatch.GetBody = nil
+	return o.next.RoundTrip(dispatch)
 }
 
-func classify(err error) error {
+func classify(err error) *amt.Failure {
 	var cert *tls.CertificateVerificationError
 	var authority x509.UnknownAuthorityError
 	var netErr net.Error
@@ -204,28 +206,12 @@ func (d Driver) Power(ctx context.Context, t amt.Target, action string) error {
 	if !ok {
 		return &amt.Failure{Kind: "unsupported", Message: "Unsupported power action."}
 	}
-	expected, ok := firmwareID(t.ExpectedUUID)
-	if !ok {
-		return &amt.Failure{Kind: "identity", Message: "No verified AMT hardware identity is available."}
-	}
-	// The digest-authenticated identity read and command must share one connection.
-	tr, transport := d.powerTransport()
-	defer tr.CloseIdleConnections()
-	c := d.wsman(ctx, t, transport)
-	cm := cim.NewMessages(c)
-	// Prime Digest credentials with a read so a power request never participates in a challenge/retry loop.
-	id, err := amtmsg.NewMessages(c).SetupAndConfigurationService.GetUUID()
-	transport.reconnect.Store(false)
+	c, closeConn, err := d.verifiedMutationWSMan(ctx, t)
 	if err != nil {
-		return classify(err)
+		return err
 	}
-	observed, ok := firmwareID(id.Body.GetUuid_OUTPUT.UUID)
-	if !ok || observed != expected {
-		return &amt.Failure{Kind: "identity", Message: "The current AMT hardware identity differs from the enrolled machine."}
-	}
-	if !c.IsAuthenticated() {
-		return &amt.Failure{Kind: "auth", Message: "AMT authentication could not be confirmed."}
-	}
+	defer closeConn()
+	cm := cim.NewMessages(c)
 	c.Transport = &oneDispatch{next: c.Transport}
 	response, err := cm.PowerManagementService.RequestPowerStateChange(value)
 	if err != nil {
@@ -239,6 +225,36 @@ func (d Driver) Power(ctx context.Context, t amt.Target, action string) error {
 		return &amt.Failure{Kind: "rejected", Message: fmt.Sprintf("Firmware rejected the action (code %d).", code)}
 	}
 	return nil
+}
+
+// verifiedMutationWSMan authenticates and checks the enrolled UUID on a fresh
+// connection. Subsequent reads, writes and readback are pinned to that socket.
+func (d Driver) verifiedMutationWSMan(ctx context.Context, t amt.Target) (*client.Target, func(), error) {
+	expected, ok := firmwareID(t.ExpectedUUID)
+	if !ok {
+		return nil, nil, &amt.Failure{Kind: "identity", Message: "No verified AMT hardware identity is available."}
+	}
+	if d.Transport == nil || d.Transport.DialContext == nil {
+		return nil, nil, &amt.Failure{Kind: "unknown", Message: "The AMT management connection is not configured."}
+	}
+	tr, transport := d.mutationTransport()
+	c := d.wsman(ctx, t, transport)
+	id, err := amtmsg.NewMessages(c).SetupAndConfigurationService.GetUUID()
+	transport.reconnect.Store(false)
+	if err != nil {
+		tr.CloseIdleConnections()
+		return nil, nil, classify(err)
+	}
+	observed, ok := firmwareID(id.Body.GetUuid_OUTPUT.UUID)
+	if !ok || observed != expected {
+		tr.CloseIdleConnections()
+		return nil, nil, &amt.Failure{Kind: "identity", Message: "The current AMT hardware identity differs from the enrolled machine."}
+	}
+	if !c.IsAuthenticated() {
+		tr.CloseIdleConnections()
+		return nil, nil, &amt.Failure{Kind: "auth", Message: "AMT authentication could not be confirmed."}
+	}
+	return c, tr.CloseIdleConnections, nil
 }
 
 type digestChallenge struct {
@@ -256,8 +272,11 @@ func (d *digestChallenge) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, err
 }
 
-func (d Driver) powerTransport() (*http.Transport, *digestChallenge) {
+func (d Driver) mutationTransport() (*http.Transport, *digestChallenge) {
 	tr := d.Transport.Clone()
+	tr.Proxy = nil
+	tr.DialTLSContext = nil
+	tr.DialTLS = nil
 	dial := tr.DialContext
 	challenge := &digestChallenge{next: tr, allowReconnect: d.Legacy}
 	var dialed atomic.Bool

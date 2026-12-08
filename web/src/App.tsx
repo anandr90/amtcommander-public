@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, grafanaLink, RequestError, type Config, type Machine, type Operation, type PowerAction, type Profile } from './api';
 import { Details } from './Details';
+import { KvmEnableDialog, type KvmEnableTarget } from './KvmEnable';
 import { MachineEditor } from './MachineEditor';
 import { PowerDialog, PowerMenu, PowerReceipt, operationActive, operationNeedsObservation, type PowerIntent } from './Power';
-import { machineIndicator, sessionUnavailable, supportedActions } from './presentation';
+import { kvmEnableListenerStatus, machineIndicator, sessionUnavailable, supportedActions } from './presentation';
 import { Profiles } from './Profiles';
 import { Button, Chip, Icon, Notice, type IconName } from './ui';
 
@@ -272,7 +273,8 @@ export function App() {
               }} />
           ) : (
             <MachineConsole key={`${machine.id}/${activeView}`} machine={machine} mode={activeView}
-              stale={Boolean(fleet.problem)} expanded={expanded} onToggleExpanded={() => setExpanded(!expanded)} />
+              stale={Boolean(fleet.problem)} expanded={expanded} onToggleExpanded={() => setExpanded(!expanded)}
+              onMachineUpdated={fleet.acceptMachine} onRefresh={fleet.refresh} />
           ))}
           {page === 'machine' && !machine && !fleet.problem && (fleet.loaded ? (
             <section className="empty-fleet" aria-labelledby="empty-heading">
@@ -295,14 +297,42 @@ export function App() {
   );
 }
 
-function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded }: {
+function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMachineUpdated, onRefresh }: {
   machine: Machine; mode: 'desktop' | 'serial'; stale: boolean; expanded: boolean; onToggleExpanded: () => void;
+  onMachineUpdated: (machine: Machine) => void; onRefresh: () => Promise<void>;
 }) {
-  const unavailableReason = stale ? 'Fleet data is unavailable. Reconnect to the server to open a console.' : sessionUnavailable(machine, mode);
+  const [kvmTarget, setKvmTarget] = useState<KvmEnableTarget>();
+  const [kvmEnabled, setKvmEnabled] = useState(false);
+  const listenerStatus = mode === 'desktop' && !stale ? kvmEnableListenerStatus(machine) : undefined;
+  let unavailableReason = stale ? 'Fleet data is unavailable. Reconnect to the server to open a console.' : sessionUnavailable(machine, mode);
+  if (listenerStatus) {
+    const kvmReason = machine.capabilities?.desktopStatus === 'listener-disabled'
+      ? 'The AMT redirection listener is disabled.'
+      : 'KVM is disabled in AMT.';
+    unavailableReason = machine.power !== 'on' && unavailableReason ? `${unavailableReason} ${kvmReason}` : kvmReason;
+  }
+
   return (
-    <Suspense fallback={<div role="status" className="console-loading">Loading console…</div>}>
-      <ConsoleSession machineId={machine.id} machineName={machine.name} managementAddress={machine.address} mode={mode}
-        available={!unavailableReason} unavailableReason={unavailableReason} expanded={expanded} onToggleExpanded={onToggleExpanded} />
-    </Suspense>
+    <>
+      {kvmEnabled && <Notice title="KVM enabled" tone="good">
+        <button type="button" className="notification-close" aria-label="Dismiss message" onClick={() => setKvmEnabled(false)}><Icon name="close" /></button>
+      </Notice>}
+      <Suspense fallback={<div role="status" className="console-loading">Loading console…</div>}>
+        <ConsoleSession machineId={machine.id} machineName={machine.name} managementAddress={machine.address} mode={mode}
+          available={!unavailableReason} unavailableReason={unavailableReason} expanded={expanded} onToggleExpanded={onToggleExpanded}
+          unavailableAction={listenerStatus && <Button variant="primary" icon="desktop" onClick={() => {
+            setKvmEnabled(false);
+            setKvmTarget({ id: machine.id, name: machine.name, address: machine.address, listenerStatus });
+          }}>Enable KVM</Button>} />
+      </Suspense>
+      {kvmTarget && <KvmEnableDialog target={kvmTarget}
+        allowed={listenerStatus === kvmTarget.listenerStatus && machine.id === kvmTarget.id &&
+          machine.name === kvmTarget.name && machine.address === kvmTarget.address}
+        onClose={() => setKvmTarget(undefined)} onEnabled={(updated) => {
+          onMachineUpdated(updated);
+          setKvmTarget(undefined);
+          setKvmEnabled(true);
+        }} onRefresh={onRefresh} />}
+    </>
   );
 }

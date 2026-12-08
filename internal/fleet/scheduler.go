@@ -190,7 +190,7 @@ func (s *Service) queueProbe(ctx context.Context, actor, id string) (string, err
 		switch {
 		case job.source == "draft":
 			return "", conflict("a draft machine check is already running")
-		case !job.power:
+		case !job.mutation:
 			return job.id, nil
 		}
 	}

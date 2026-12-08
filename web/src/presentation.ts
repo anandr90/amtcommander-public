@@ -63,6 +63,14 @@ export function capabilityLabel(machine: Machine, mode: 'desktop' | 'serial'): s
   return machine.capabilitiesObservedAt ? 'Unavailable' : 'Unverified';
 }
 
+export function kvmEnableListenerStatus(machine: Machine): 'enabled' | 'disabled' | undefined {
+  const capabilities = machine.capabilities;
+  if (machine.status !== 'verified' || machine.lastResult !== 'success' || machine.profilePaused ||
+      machine.capabilitiesCurrent !== true || capabilities?.desktop !== false ||
+      (capabilities.desktopStatus !== 'disabled' && capabilities.desktopStatus !== 'listener-disabled')) return;
+  if (capabilities.listenerStatus === 'enabled' || capabilities.listenerStatus === 'disabled') return capabilities.listenerStatus;
+}
+
 export function sessionUnavailable(machine: Machine, mode: 'desktop' | 'serial'): string | undefined {
   if (machine.status !== 'verified' || machine.lastResult !== 'success') {
     return machine.status === 'pending' ? 'Verify this machine before connecting.' : 'The AMT connection must be verified before you can connect.';

@@ -121,7 +121,7 @@ func writeRequestMetrics(body *bytes.Buffer, requests []fleet.RequestMetric) {
 
 	// Emit only bounded labels and initialize each series before the first request.
 	groups := [...]struct{ operation, source string }{
-		{"probe", "draft"}, {"probe", "manual"}, {"probe", "scheduled"}, {"power", "operator"},
+		{"probe", "draft"}, {"probe", "manual"}, {"probe", "scheduled"}, {"power", "operator"}, {"enable-kvm", "operator"},
 	}
 	for _, group := range groups {
 		for _, outcome := range [...]string{"success", "unreachable", "auth", "trust", "identity", "unknown", "unsupported", "rejected"} {

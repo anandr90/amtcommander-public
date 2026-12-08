@@ -34,6 +34,9 @@ func (testDriver) Probe(_ context.Context, target amt.Target) (amt.Observation, 
 	}
 }
 
+func (testDriver) EnableKVM(context.Context, amt.Target, bool) (amt.Capabilities, error) {
+	panic("unexpected write")
+}
 func (testDriver) Power(context.Context, amt.Target, string) error { return nil }
 
 func TestScrapeFreshUnknownAndStalePower(t *testing.T) {
@@ -92,6 +95,7 @@ func TestScrapeLimitsLabelsAndHidesSnapshotErrors(t *testing.T) {
 			{Operation: "probe", Source: "private-source", Outcome: "success", Count: 1},
 			{Operation: "probe", Source: "scheduled", Outcome: "private-outcome", Count: 2},
 			{Operation: "power", Source: "operator", Outcome: "rejected", Count: 3},
+			{Operation: "enable-kvm", Source: "operator", Outcome: "success", Count: 1},
 		},
 		PollInFlight: 2,
 	}
@@ -101,6 +105,7 @@ func TestScrapeLimitsLabelsAndHidesSnapshotErrors(t *testing.T) {
 	assertContains(t, scrape, `amtcommander_machine_status{machine_id="opaque-id",status="unknown"} 1`)
 	assertContains(t, scrape, `amtcommander_machine_last_result{machine_id="opaque-id",result="unknown"} 1`)
 	assertContains(t, scrape, `amtcommander_requests_total{operation="power",source="operator",outcome="rejected"} 3`)
+	assertContains(t, scrape, `amtcommander_requests_total{operation="enable-kvm",source="operator",outcome="success"} 1`)
 	assertContains(t, scrape, `amtcommander_poll_in_flight 2`)
 
 	failedMetrics := Handler(func(context.Context) (fleet.MetricsSnapshot, error) {

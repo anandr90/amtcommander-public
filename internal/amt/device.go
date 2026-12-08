@@ -39,4 +39,5 @@ func (e *Failure) Error() string { return e.Message }
 type Driver interface {
 	Probe(context.Context, Target) (Observation, error)
 	Power(context.Context, Target, string) error
+	EnableKVM(context.Context, Target, bool) (Capabilities, error)
 }

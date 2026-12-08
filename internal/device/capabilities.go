@@ -12,6 +12,12 @@ import (
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/ips"
 )
 
+const (
+	amtRedirectionName = "Intel(r) AMT Redirection Service"
+	kvmAccessPointName = "KVM Redirection Service Access Point"
+	kvmSettingsID      = "Intel(r) KVM Redirection Settings"
+)
+
 // Decode only the settings the console needs. An omitted field must remain
 // distinguishable from an explicit false. Never persist the raw SOAP reply.
 type consoleReply struct {
@@ -21,27 +27,61 @@ type consoleReply struct {
 	RedirectionState string   `xml:"Body>AMT_RedirectionService>EnabledState"`
 	KVMState         string   `xml:"Body>CIM_KVMRedirectionSAP>EnabledState"`
 	MEBx             string   `xml:"Body>IPS_KVMRedirectionSettingData>EnabledByMEBx"`
+	RedirectionName  string   `xml:"Body>AMT_RedirectionService>Name"`
+	CreationClass    string   `xml:"Body>AMT_RedirectionService>CreationClassName"`
+	SystemName       string   `xml:"Body>AMT_RedirectionService>SystemName"`
+	SystemClass      string   `xml:"Body>AMT_RedirectionService>SystemCreationClassName"`
+}
+
+type consoleServices struct {
+	redirection base.WSManService[consoleReply]
+	kvm         base.WSManService[consoleReply]
+	bios        base.WSManService[consoleReply]
+}
+
+func newConsoleServices(c *client.Target, cm cim.Messages, am amtmsg.Messages) consoleServices {
+	return consoleServices{
+		redirection: base.WSManService[consoleReply]{Base: am.RedirectionService.Base},
+		kvm:         base.WSManService[consoleReply]{Base: cm.KVMRedirectionSAP.Base},
+		bios:        base.WSManService[consoleReply]{Base: ips.NewMessages(c).KVMRedirectionSettingData.Base},
+	}
+}
+
+func (s consoleServices) getKVM() (consoleReply, error) {
+	r, err := s.kvm.GetByName(kvmAccessPointName)
+	if err != nil {
+		return s.kvm.Get()
+	}
+	return r, nil
+}
+
+func (s consoleServices) getMEBx() (consoleReply, error) {
+	r, err := s.bios.GetByInstanceID(kvmSettingsID)
+	if err != nil {
+		return s.bios.Get()
+	}
+	return r, nil
+}
+
+func (s consoleServices) getRedirection() (consoleReply, error) {
+	r, err := s.redirection.GetByName(amtRedirectionName)
+	if err != nil {
+		return s.redirection.Get()
+	}
+	return r, nil
 }
 
 func consoleCapabilities(c *client.Target, cm cim.Messages, am amtmsg.Messages) amt.Capabilities {
-	redir := base.WSManService[consoleReply]{Base: am.RedirectionService.Base}
-	kvm := base.WSManService[consoleReply]{Base: cm.KVMRedirectionSAP.Base}
-	bios := base.WSManService[consoleReply]{Base: ips.NewMessages(c).KVMRedirectionSettingData.Base}
-	r, err := redir.Get()
+	s := newConsoleServices(c, cm, am)
+	r, err := s.redirection.Get()
 	if err != nil {
 		r = consoleReply{}
 	}
-	k, err := kvm.GetByName("KVM Redirection Service Access Point")
-	if err != nil {
-		k, err = kvm.Get()
-	}
+	k, err := s.getKVM()
 	if err != nil {
 		k = consoleReply{}
 	}
-	m, err := bios.GetByInstanceID("Intel(r) KVM Redirection Settings")
-	if err != nil {
-		m, err = bios.Get()
-	}
+	m, err := s.getMEBx()
 	if err != nil {
 		m = consoleReply{}
 	}

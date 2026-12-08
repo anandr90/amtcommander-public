@@ -20,12 +20,17 @@ import (
 )
 
 type testDriver struct {
+	kvm   func(context.Context, amt.Target, bool) (amt.Capabilities, error)
 	probe func(context.Context, amt.Target) (amt.Observation, error)
 	power func(context.Context, amt.Target, string) error
 }
 
 func (d testDriver) Probe(ctx context.Context, target amt.Target) (amt.Observation, error) {
 	return d.probe(ctx, target)
+}
+
+func (d testDriver) EnableKVM(ctx context.Context, t amt.Target, allow bool) (amt.Capabilities, error) {
+	return d.kvm(ctx, t, allow)
 }
 
 func (d testDriver) Power(ctx context.Context, target amt.Target, action string) error {

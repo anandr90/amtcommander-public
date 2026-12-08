@@ -100,6 +100,7 @@ func (s *Service) Register(mux *http.ServeMux, endMachineSessions func(string)) 
 	mux.HandleFunc("PUT /api/machines/{id}", s.route(s.writeMachine))
 	mux.HandleFunc("POST /api/machine-checks", s.route(s.runCheck))
 	mux.HandleFunc("POST /api/machines/{id}/retry", s.route(s.retryMachine))
+	mux.HandleFunc("POST /api/machines/{id}/kvm/enable", s.route(s.enableKVM))
 	mux.HandleFunc("POST /api/machines/{id}/power-actions", s.route(s.powerAction))
 	mux.HandleFunc("GET /api/operations/{id}", s.route(s.getOperation))
 }
@@ -281,8 +282,8 @@ func (s *Service) removeMachine(ctx context.Context, actor, id, name, address st
 	if m.Name != name || m.Address != address {
 		return conflict("the machine name or address changed. Review its details before deleting")
 	}
-	if job, busy := s.jobs[id]; busy && job.power {
-		return conflict("a power action is being sent. Wait for it to finish before deleting this machine")
+	if job, busy := s.jobs[id]; busy && job.mutation {
+		return conflict("a machine operation is in progress. Wait for it to finish before deleting this machine")
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM credentials WHERE id=?", "machine:"+id); err != nil {
 		return err

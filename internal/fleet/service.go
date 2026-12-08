@@ -110,7 +110,7 @@ type deviceJob struct {
 	source   string
 	actor    string
 	revision int64
-	power    bool
+	mutation bool
 }
 
 type Service struct {

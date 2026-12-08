@@ -12,12 +12,15 @@ import (
 )
 
 type Driver struct {
-	mu    sync.Mutex
-	power map[string]string
-	seen  map[string]int
+	mu         sync.Mutex
+	power      map[string]string
+	seen       map[string]int
+	kvmEnabled map[string]bool
 }
 
-func New() *Driver { return &Driver{power: make(map[string]string), seen: make(map[string]int)} }
+func New() *Driver {
+	return &Driver{power: make(map[string]string), seen: make(map[string]int), kvmEnabled: make(map[string]bool)}
+}
 
 func (d *Driver) Probe(ctx context.Context, t amt.Target) (amt.Observation, error) {
 	if err := ctx.Err(); err != nil {
@@ -39,7 +42,7 @@ func (d *Driver) Probe(ctx context.Context, t amt.Target) (amt.Observation, erro
 		state = "on"
 	}
 	return amt.Observation{
-		Power: state, Capabilities: amt.Capabilities{Desktop: true, Serial: true},
+		Power: state, Capabilities: d.capabilities(t.Address),
 		Inventory: map[string]string{"model": "Simulated Intel AMT machine", "firmware": "Simulator", "uuid": fmt.Sprintf("%x", sha256.Sum256([]byte(t.Address)))},
 	}, nil
 }
@@ -59,4 +62,28 @@ func (d *Driver) Power(ctx context.Context, t amt.Target, action string) error {
 		return &amt.Failure{Kind: "unsupported", Message: "Unsupported power action."}
 	}
 	return nil
+}
+
+func (d *Driver) capabilities(address string) amt.Capabilities {
+	if address == "kvm-disabled.example.test" && !d.kvmEnabled[address] {
+		return amt.Capabilities{DesktopStatus: "disabled", ListenerStatus: "disabled", SerialStatus: "listener-disabled"}
+	}
+	return amt.Capabilities{Desktop: true, Serial: true, DesktopStatus: "enabled", ListenerStatus: "enabled", SerialStatus: "enabled"}
+}
+
+func (d *Driver) EnableKVM(ctx context.Context, t amt.Target, allowListener bool) (amt.Capabilities, error) {
+	obs, err := d.Probe(ctx, t)
+	if err != nil {
+		return amt.Capabilities{}, err
+	}
+	if obs.Inventory["uuid"] != t.ExpectedUUID {
+		return amt.Capabilities{}, &amt.Failure{Kind: "identity", Message: "The simulated hardware identity changed."}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.capabilities(t.Address).ListenerStatus == "disabled" && !allowListener {
+		return amt.Capabilities{}, &amt.Failure{Kind: "rejected", Message: "Confirm enabling the shared AMT redirection listener."}
+	}
+	d.kvmEnabled[t.Address] = true
+	return d.capabilities(t.Address), nil
 }

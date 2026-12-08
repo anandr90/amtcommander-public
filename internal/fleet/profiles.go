@@ -118,8 +118,8 @@ func (s *Service) saveProfile(ctx context.Context, actor, id string, input profi
 				return Profile{}, err
 			}
 			for _, m := range machines {
-				if job, busy := s.jobs[m.ID]; busy && job.power {
-					return Profile{}, conflict("wait for power dispatch before replacing the shared login")
+				if job, busy := s.jobs[m.ID]; busy && job.mutation {
+					return Profile{}, conflict("wait for the current machine operation to finish before replacing the shared login")
 				}
 				m.Revision++
 				invalidate(&m, now)

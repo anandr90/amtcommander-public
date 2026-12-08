@@ -124,7 +124,7 @@ func (s *Service) submitPower(ctx context.Context, actor, id, key, action, expec
 		return Operation{}, err
 	}
 	o = Operation{ID: opID, MachineID: id, Action: action, Status: "pending", TargetAddress: m.Address, expectedAddress: expectedAddress, CreatedAt: now, UpdatedAt: now}
-	s.jobs[id] = deviceJob{id: opID, actor: actor, power: true, revision: m.Revision}
+	s.jobs[id] = deviceJob{id: opID, actor: actor, mutation: true, revision: m.Revision}
 	s.wg.Add(1)
 	go s.dispatchPower(o, actor, target, profile)
 	return o, nil

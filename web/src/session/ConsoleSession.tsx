@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { Cable, Expand, Keyboard, Minimize, Monitor, Plug, Unplug } from 'lucide-react'
 import { desktopViewer, serialViewer, type ConsoleViewer } from './viewers'
 import './session.css'
@@ -10,6 +10,7 @@ interface ConsoleSessionProps {
   mode: 'desktop' | 'serial'
   available: boolean
   unavailableReason?: string
+  unavailableAction?: ReactNode
   expanded: boolean
   onToggleExpanded: () => void
 }
@@ -59,7 +60,7 @@ async function message(response: Response, fallback: string): Promise<string> {
 }
 
 export function ConsoleSession({
-  machineId, machineName, managementAddress, mode, available, unavailableReason, expanded, onToggleExpanded,
+  machineId, machineName, managementAddress, mode, available, unavailableReason, unavailableAction, expanded, onToggleExpanded,
 }: ConsoleSessionProps) {
   const [state, setState] = useState<State>('offline')
   const [error, setError] = useState('')
@@ -305,6 +306,8 @@ export function ConsoleSession({
   }
 
   const online = state === 'viewing' || state === 'controlling'
+  const offlineMessage = available ? 'Connect to view this machine.' : unavailableReason || 'This console is unavailable.'
+  const showUnavailableAction = !available && unavailableAction
   const status = {
     offline: available ? 'Disconnected' : 'Unavailable',
     connecting: 'Connecting…',
@@ -349,10 +352,12 @@ export function ConsoleSession({
           <div className="console-session-overlay">
             <ConsoleIcon className="console-session-mode-icon" size={34} strokeWidth={1.4} aria-hidden />
             <h3>{error ? 'Console disconnected' : `${title} console`}</h3>
-            <p>{error || (available ? 'Connect to view this machine.' : unavailableReason || 'This console is unavailable.')}</p>
-            <button className="button button-primary" type="button" onClick={connect} disabled={!available}>
-              <Plug size={17} aria-hidden /> {error ? 'Connect again' : 'Connect'}
-            </button>
+            <p>{showUnavailableAction ? offlineMessage : error || offlineMessage}</p>
+            {showUnavailableAction ? unavailableAction : (
+              <button className="button button-primary" type="button" onClick={connect} disabled={!available}>
+                <Plug size={17} aria-hidden /> {error ? 'Connect again' : 'Connect'}
+              </button>
+            )}
           </div>
         )}
         {state === 'connecting' && <div role="status" className="console-session-overlay"><p>Opening {title.toLowerCase()} for {machineName}…</p></div>}
