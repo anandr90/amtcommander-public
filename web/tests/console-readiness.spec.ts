@@ -17,13 +17,17 @@ for (const { label, status, detail } of cases) {
     await page.route('**/api/machines/test-unit', r => r.fulfill({ json: host }));
     await page.route('**/api/profiles', r => r.fulfill({ json: [] }));
     await page.goto('/');
-    await page.getByRole('button', { name: /Test unit/ }).click();
-    await expect(page.getByText(detail, { exact: false })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+    await page.getByRole('complementary', { name: 'Fleet' }).getByRole('button', { name: 'Test unit', exact: true }).click();
+    const desktop = page.getByRole('region', { name: 'Desktop console for Test unit' });
+    await expect(desktop.getByText(detail, { exact: false })).toBeVisible();
+    await expect(desktop.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
+    await desktop.getByRole('button', { name: 'Review machine details', exact: true }).click();
+    const consoles = page.getByRole('region', { name: 'Power and consoles' });
+    const kvm = consoles.locator('dl > div').filter({ has: page.getByText('Remote Desktop (KVM)', { exact: true }) });
+    await expect(kvm.getByText(label, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Serial', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
+    const serial = page.getByRole('region', { name: 'Serial console for Test unit' });
+    await expect(serial.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled();
   });
 }
 

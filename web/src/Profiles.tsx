@@ -84,28 +84,33 @@ export function Profiles({ profiles, machines, onSave, onRemove }: {
   const [deleting, setDeleting] = useState<Profile>();
 
   return (
-    <section className="content-card profiles-card" aria-labelledby="profiles-title">
-      <header className="section-heading">
-        <span className="section-icon"><Icon name="key" /></span>
-        <div>
-          <h2 id="profiles-title">AMT logins</h2>
-          <p>Manage the saved credentials shared by machines in your fleet.</p>
-        </div>
+    <section className="profiles-library" aria-labelledby="profiles-title">
+      <header className="library-heading">
+        <h2 id="profiles-title">Saved credentials</h2>
         <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>New shared login</Button>
       </header>
-      {profiles.length === 0 && <p className="empty-library">No shared logins yet.</p>}
+      {profiles.length === 0 && <div className="empty-library">
+        <Icon name="key" />
+        <h3>No shared logins yet</h3>
+        <p>Save an AMT login to reuse it when enrolling machines.</p>
+      </div>}
       <ul className="profile-list">
         {profiles.map((profile) => {
           const machineNames = machines.filter((machine) => machine.profileId === profile.id).map((machine) => machine.name);
           return (
-            <li key={profile.id} className="profile">
-              <div className="profile-header">
-                <h3>{profile.name}</h3>{profile.paused && <Chip tone="warn">Verification paused</Chip>}<Chip>{profile.machineCount} {profile.machineCount === 1 ? 'machine' : 'machines'}</Chip>
+            <li key={profile.id} className="profile library-profile">
+              <div className="library-profile-data">
+                <div className="profile-header">
+                  <span className="library-profile-icon"><Icon name="key" /></span>
+                  <h3>{profile.name}</h3>
+                  <Chip>{profile.machineCount} {profile.machineCount === 1 ? 'machine' : 'machines'}</Chip>
+                  {profile.paused && <Chip tone="warn">Verification paused</Chip>}
+                </div>
+                <Facts rows={[
+                  ['AMT username', <code>{profile.username}</code>],
+                  ['Used by', machineNames.length > 0 ? machineNames.join(', ') : profile.machineCount > 0 ? `${profile.machineCount} machines` : 'No machines'],
+                ]} />
               </div>
-              <Facts rows={[
-                ['AMT username', <code>{profile.username}</code>],
-                ['Used by', machineNames.length > 0 ? machineNames.join(', ') : profile.machineCount > 0 ? `${profile.machineCount} machines` : 'No machines'],
-              ]} />
               <div className="actions profile-actions">
                 {profile.machineCount === 0 && <Button variant="quiet" onClick={() => setDeleting(profile)}>Delete login</Button>}
                 <Button icon="key" onClick={() => setEditing(profile)}>Replace saved login</Button>

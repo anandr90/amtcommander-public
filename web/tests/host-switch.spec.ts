@@ -66,7 +66,7 @@ test('switching targets requires fresh serial capture and keeps machine password
     });
   });
 
-  await page.getByRole('button', { name: new RegExp(first.name) }).click();
+  await page.getByRole('table', { name: 'Machine inventory' }).getByRole('link', { name: `Open ${first.name}`, exact: true }).click();
   await page.getByRole('button', { name: 'Serial', exact: true }).click();
   const firstConsole = page.getByRole('region', { name: `Serial console for ${first.name}` });
   await firstConsole.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -76,7 +76,7 @@ test('switching targets requires fresh serial capture and keeps machine password
   await page.keyboard.type('from-a');
   await expect(firstConsole.getByText('simulator> from-a')).toBeVisible();
 
-  await page.getByRole('button', { name: new RegExp(second.name) }).click();
+  await page.getByRole('complementary', { name: 'Fleet' }).getByRole('button', { name: second.name, exact: true }).click();
   await expect(firstConsole).toBeHidden();
   await page.getByRole('button', { name: 'Serial', exact: true }).click();
   const secondConsole = page.getByRole('region', { name: `Serial console for ${second.name}` });

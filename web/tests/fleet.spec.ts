@@ -11,9 +11,16 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   expect(await config.json()).toMatchObject({ simulated: true });
 
   await page.goto('/');
+  const main = page.getByRole('main');
+  const rail = page.getByRole('complementary', { name: 'Fleet' });
+  const openFleet = rail.getByRole('button', { name: 'Fleet', exact: true });
+  const inventory = main.getByRole('table', { name: 'Machine inventory' });
+  const pendingLink = inventory.getByRole('link', { name: 'Open Pending simulator', exact: true });
+  const pendingRow = inventory.getByRole('row').filter({ has: page.getByRole('link', { name: 'Open Pending simulator', exact: true }) });
+  await expect(main.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
   await expect(page.getByText('Simulated mode', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Add your first machine' })).toBeVisible();
-  await page.getByRole('main').getByRole('button', { name: 'Add machine', exact: true }).click();
+  await main.getByRole('button', { name: 'Add machine', exact: true }).click();
   await enterMachine(page, 'pending.example.test', 'Pending simulator');
   await page.getByRole('button', { name: 'New shared login' }).click();
   const newLogin = page.getByRole('dialog', { name: 'New shared login' });
@@ -24,15 +31,21 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   await expect(newLogin).toBeHidden();
 
   await page.getByRole('button', { name: 'Test connection' }).click();
-  await expect(page.getByText('AMT unreachable', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Host unreachable', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save as pending' }).click();
   await expect(page.getByRole('heading', { name: 'Pending simulator', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByText('Pending verification').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Power', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Retry now' }).click();
-  await expect(page.getByRole('main').getByText('Verified', { exact: true })).toBeVisible();
+  await openFleet.click();
+  await expect(pendingRow.getByText('Pending', { exact: true })).toBeVisible();
+  await pendingLink.click();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  await main.getByRole('button', { name: 'Retry now' }).click();
+  await expect(main.getByText('Verified', { exact: true })).toBeVisible();
+  await openFleet.click();
+  await expect(pendingRow.getByText('Verified', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Add machine', exact: true }).click();
+  await main.getByRole('button', { name: 'Add machine', exact: true }).click();
   await enterMachine(page, 'node-01.example.test', 'Console simulator');
   await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.getByText('AMT connection verified')).toBeVisible();
@@ -54,7 +67,7 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('main').getByText('This machine only', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'AMT logins' }).click();
+  await rail.getByRole('button', { name: 'Shared logins', exact: true }).click();
   await page.getByRole('button', { name: 'Replace saved login', exact: true }).click();
   const rotation = page.getByRole('dialog', { name: 'Replace saved login' });
   await expect(rotation.getByText('1 machine uses this login')).toBeVisible();
@@ -63,7 +76,7 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   await rotation.getByRole('button', { name: 'Replace saved login' }).click();
   await expect(rotation).toBeHidden();
 
-  await page.getByRole('button', { name: /Console simulator/ }).click();
+  await rail.getByRole('button', { name: 'Console simulator', exact: true }).click();
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByRole('main').getByText('This machine only', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Power', exact: true }).click();

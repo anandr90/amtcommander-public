@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
-import { Cable, Expand, Keyboard, Minimize, Monitor, Plug, Unplug } from 'lucide-react'
+import { ArrowRight, Cable, Expand, Keyboard, Minimize, Monitor, Unplug } from 'lucide-react'
+import type { Machine } from '../api'
+import { HardwareArt } from '../HardwareArt'
 import { desktopViewer, serialViewer, type ConsoleViewer } from './viewers'
 import './session.css'
 
 interface ConsoleSessionProps {
+  machine: Machine
   machineId: string
   machineName: string
   managementAddress: string
@@ -12,7 +15,9 @@ interface ConsoleSessionProps {
   unavailableReason?: string
   unavailableAction?: ReactNode
   expanded: boolean
+  stale?: boolean
   onToggleExpanded: () => void
+  onReviewDetails: () => void
 }
 
 type State = 'offline' | 'connecting' | 'consent' | 'viewing' | 'controlling'
@@ -60,7 +65,7 @@ async function message(response: Response, fallback: string): Promise<string> {
 }
 
 export function ConsoleSession({
-  machineId, machineName, managementAddress, mode, available, unavailableReason, unavailableAction, expanded, onToggleExpanded,
+  machine, machineId, machineName, managementAddress, mode, available, unavailableReason, unavailableAction, expanded, stale, onToggleExpanded, onReviewDetails,
 }: ConsoleSessionProps) {
   const [state, setState] = useState<State>('offline')
   const [error, setError] = useState('')
@@ -306,10 +311,25 @@ export function ConsoleSession({
   }
 
   const online = state === 'viewing' || state === 'controlling'
-  const offlineMessage = available ? 'Connect to view this machine.' : unavailableReason || 'This console is unavailable.'
   const showUnavailableAction = !available && unavailableAction
+  const verificationCurrent = !stale && machine.status === 'verified' && machine.lastResult === 'success' && machine.capabilitiesCurrent !== false
+  const listener = verificationCurrent ? machine.capabilities?.listenerStatus : undefined
+  const setting = verificationCurrent && desktop ? machine.capabilities?.desktopStatus : undefined
+  const verification = verificationCurrent ? 'Verified' : machine.status === 'pending' ? 'Pending' : 'Unverified'
+  const listenerLabel = listener === 'enabled' ? 'Enabled' : listener === 'disabled' ? 'Disabled' : 'Unverified'
+  const consoleName = desktop ? 'Remote Desktop' : 'Serial-over-LAN'
+  const disabledKvm = showUnavailableAction && setting === 'disabled'
+  const offlineTitle = showUnavailableAction
+    ? disabledKvm ? 'KVM is disabled' : 'Redirection listener is disabled'
+    : error ? 'Console disconnected'
+      : available ? `${title} console ready` : `${title} console unavailable`
+  const offlineMessage = disabledKvm && machine.power === 'on'
+    ? `Enable KVM on ${machineName} to open a desktop session.`
+    : showUnavailableAction || !error
+      ? available ? `Connect to ${machineName} to open a ${desktop ? 'desktop' : 'serial'} session.` : unavailableReason || 'This console is unavailable.'
+      : error
   const status = {
-    offline: available ? 'Disconnected' : 'Unavailable',
+    offline: 'Disconnected',
     connecting: 'Connecting…',
     consent: 'On-site consent required',
     viewing: 'View only',
@@ -320,51 +340,64 @@ export function ConsoleSession({
     if (connection.current?.wantsControl) event.preventDefault()
   }
 
+  const expand = (
+    <button className="button button-quiet console-session-expand" type="button" onClick={onToggleExpanded}
+      aria-label={expanded ? 'Restore console' : 'Expand console'} title={expanded ? 'Restore console' : 'Expand console'}>
+      {expanded ? <Minimize size={16} aria-hidden /> : <Expand size={16} aria-hidden />}
+    </button>
+  )
+
   return (
     <section className={`console-session${expanded ? ' console-session-expanded' : ''}`} aria-label={`${title} console for ${machineName}`}>
-      <header className="console-session-toolbar">
-        <div className="console-session-heading">
-          <ConsoleIcon size={18} aria-hidden />
-          <div>
-            <h2>{desktop ? 'Remote desktop' : 'Serial-over-LAN'}</h2>
-            <span title={managementAddress}>{machineName} <span aria-hidden>·</span> {managementAddress}</span>
+      {state !== 'offline' && (
+        <header className="console-session-toolbar">
+          <div className="console-session-heading">
+            <ConsoleIcon size={18} aria-hidden />
+            <div>
+              <h2>{consoleName}</h2>
+              <span title={managementAddress}>{machineName} <span aria-hidden>·</span> {managementAddress}</span>
+            </div>
           </div>
-        </div>
-        <div className="console-session-actions">
-          <span role="status" className={`console-session-status${state === 'controlling' ? ' console-session-live' : ''}`}>{status}</span>
-          {online && <button className="button button-quiet" type="button" disabled={capturing} onMouseDown={holdFocus} onClick={capture}>
-            <Keyboard size={16} aria-hidden /> {state === 'controlling' ? 'Release control' : capturing ? 'Taking control…' : 'Take control'}
-          </button>}
-          {state !== 'offline' && <button className="button button-quiet" type="button" onClick={() => disconnect()}>
-            <Unplug size={16} aria-hidden /> Disconnect
-          </button>}
-          <button className="button button-quiet console-session-expand" type="button" onClick={onToggleExpanded} aria-label={expanded ? 'Restore console' : 'Expand console'} title={expanded ? 'Restore console' : 'Expand console'}>
-            {expanded ? <Minimize size={16} aria-hidden /> : <Expand size={16} aria-hidden />}
-          </button>
-        </div>
-      </header>
-      <div className={`console-session-screen${online ? ' is-online' : ''}`}>
+          <div className="console-session-actions">
+            {online && <button className="button button-quiet" type="button" disabled={capturing} onMouseDown={holdFocus} onClick={capture}>
+              <Keyboard size={16} aria-hidden /> {state === 'controlling' ? 'Release control' : capturing ? 'Taking control…' : 'Take control'}
+            </button>}
+            <button className="button button-quiet" type="button" onClick={() => disconnect()}>
+              <Unplug size={16} aria-hidden /> Disconnect
+            </button>
+            {expand}
+          </div>
+        </header>
+      )}
+      <div className={`console-session-screen ${online ? 'is-online' : state === 'offline' ? 'is-offline' : 'is-waiting'}`}>
         {desktop ? <canvas className="console-session-desktop" ref={canvas} tabIndex={online ? 0 : -1} aria-label="Remote desktop screen" onBlur={release} /> :
           <div className="console-session-terminal" ref={terminal} onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) release()
           }} />}
         {state === 'offline' && (
-          <div className="console-session-overlay">
-            <ConsoleIcon className="console-session-mode-icon" size={34} strokeWidth={1.4} aria-hidden />
-            <h3>{error ? 'Console disconnected' : `${title} console`}</h3>
-            <p>{showUnavailableAction ? offlineMessage : error || offlineMessage}</p>
-            {showUnavailableAction ? unavailableAction : (
-              <button className="button button-primary" type="button" onClick={connect} disabled={!available}>
-                <Plug size={17} aria-hidden /> {error ? 'Connect again' : 'Connect'}
-              </button>
-            )}
+          <div className="console-offline">
+            <div className="console-offline-expand">{expand}</div>
+            <div className="console-art" aria-hidden="true"><HardwareArt variant="console" /></div>
+            <div className="console-offline-copy">
+              <p className="console-mode-label">{consoleName}</p>
+              <h2>{offlineTitle}</h2>
+              <p className="console-offline-description">{offlineMessage}</p>
+              <div className="console-offline-actions">
+                {showUnavailableAction ? unavailableAction : (
+                  <button className="button button-primary" type="button" onClick={connect} disabled={!available}>
+                    {error ? 'Connect again' : 'Connect'} <ArrowRight size={20} aria-hidden />
+                  </button>
+                )}
+                <button className="console-details-link" type="button" onClick={onReviewDetails}>Review machine details</button>
+              </div>
+            </div>
           </div>
         )}
-        {state === 'connecting' && <div role="status" className="console-session-overlay"><p>Opening {title.toLowerCase()} for {machineName}…</p></div>}
+        {state === 'connecting' && <div className="console-session-overlay"><p>Opening {title.toLowerCase()} for {machineName}…</p></div>}
         {state === 'consent' && (
           <form className="console-session-overlay console-session-consent" onSubmit={consent}>
             <Keyboard className="console-session-mode-icon" size={29} strokeWidth={1.4} aria-hidden />
-            <h3>Enter the code shown on site</h3>
+            <h2>Enter the code shown on site</h2>
             <p>Ask the person at {machineName} for the code on its screen. It expires in {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}.</p>
             <label htmlFor="console-consent-code">Six-digit consent code</label>
             <input id="console-consent-code" value={code} onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="off" maxLength={6} />
@@ -373,8 +406,14 @@ export function ConsoleSession({
           </form>
         )}
       </div>
+      <dl className="console-status-rail">
+        <div><dt>Verification</dt><dd className={verificationCurrent ? 'is-good' : 'is-attention'}>{verification}</dd></div>
+        <div><dt>Listener</dt><dd className={listener === 'enabled' ? 'is-good' : listener === 'disabled' ? 'is-disabled' : undefined}>{listenerLabel}</dd></div>
+        <div><dt>Session</dt><dd role="status" className={state === 'controlling' ? 'is-good' : online ? 'is-active' : undefined}>{status}</dd></div>
+      </dl>
       {online && <footer className="console-session-footer">
-        <span>{simulated ? 'Simulated console' : 'Intel AMT'}{state === 'controlling' ? ' · Shift + Esc releases control' : ''}</span>
+        {simulated && <span>Simulated console</span>}
+        {state === 'controlling' && <span><kbd>Shift + Esc</kbd> releases control</span>}
         {error && <span role="alert">{error}</span>}
         {desktop && state === 'controlling' && <button className="button button-quiet" type="button" onMouseDown={holdFocus} onClick={() => connection.current?.viewer?.specialKeys?.()}>Send Ctrl + Alt + Del</button>}
       </footer>}

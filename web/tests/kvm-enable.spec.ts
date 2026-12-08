@@ -12,6 +12,7 @@ async function mockFleet(page: Page, getMachine: () => Machine) {
   await page.route('**/api/machines', (route) => route.fulfill({ json: [getMachine()] }));
   await page.route('**/api/profiles', (route) => route.fulfill({ json: [] }));
   await page.goto('/');
+  await page.getByRole('complementary', { name: 'Fleet' }).getByRole('button', { name: fixture.name, exact: true }).click();
   await page.getByRole('button', { name: 'Desktop', exact: true }).click();
 }
 
@@ -42,13 +43,15 @@ test('asks before enabling the shared listener and leaves the newly enabled desk
   const writes = watchPost(page, '/kvm/enable');
   const sessions = watchPost(page, '/sessions');
   await page.reload();
+  await page.getByRole('complementary', { name: 'Fleet' }).getByRole('button', { name: 'Disabled KVM fixture', exact: true }).click();
 
   const desktop = page.getByRole('region', { name: 'Desktop console for Disabled KVM fixture' });
   const enable = desktop.getByRole('button', { name: 'Enable KVM', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Enable KVM?' });
   const submit = dialog.getByRole('button', { name: 'Enable KVM', exact: true });
   const checkbox = dialog.getByRole('checkbox', { name: 'Also enable the AMT redirection listener' });
-  await expect(desktop.getByText('KVM is disabled in AMT.')).toBeVisible();
+  await expect(desktop.getByRole('heading', { name: 'KVM is disabled', exact: true })).toBeVisible();
+  await expect(desktop.getByText('Enable KVM on Disabled KVM fixture to open a desktop session.')).toBeVisible();
   await enable.click();
   await expect(dialog).toContainText('Disabled KVM fixture');
   await expect(dialog).toContainText('kvm-disabled.example.test');

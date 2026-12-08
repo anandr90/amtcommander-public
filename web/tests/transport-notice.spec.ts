@@ -12,14 +12,16 @@ for (const { name, config, showNotice } of modes) {
     await page.route('**/api/config', (route) => route.fulfill({ json: config }));
     await page.route('**/api/{machines,profiles}', (route) => route.fulfill({ json: [] }));
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Add your first machine' })).toBeVisible();
 
     const notice = page.getByRole('status').filter({ hasText: 'Legacy AMT connections' });
     if (showNotice) {
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText('every AMT device without encryption');
-      await expect(notice).toContainText('Digest authentication');
-      await expect(notice).toContainText('Browser access uses HTTPS and Authentik.');
+      await expect(notice.getByText('Device traffic is unencrypted.')).toBeVisible();
+      await notice.getByLabel('About legacy AMT connections').click();
+      await expect(notice.getByText(/every AMT device without encryption and uses Digest authentication/)).toBeVisible();
+      await expect(notice.getByText(/Browser access uses HTTPS and Authentik/)).toBeVisible();
       await page.getByRole('main').getByRole('button', { name: 'Add machine', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Add machine', exact: true })).toBeVisible();
       await expect(notice).toBeVisible();

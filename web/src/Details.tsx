@@ -39,12 +39,12 @@ export function Details({ machine, profile, historyUrl, retrying, retryError, on
       : machine.lastResult === 'auth' || machine.lastResult === 'trust' || machine.lastResult === 'identity' ? 'Responded' : 'Unverified';
 
   return (
-    <section className="details" aria-label="Machine details">
+    <section className="details details-editorial" aria-label="Machine details">
       <div className="details-grid">
-        <section className="content-card detail-card" aria-labelledby="connection-heading">
+        <section className="detail-card detail-panel" aria-labelledby="connection-heading">
           <header className="section-heading">
             <span className="section-icon"><Icon name="activity" /></span>
-            <div><h2 id="connection-heading">Connection</h2><p>AMT management status and saved login.</p></div>
+            <h2 id="connection-heading">Connection</h2>
           </header>
           {machine.lastResult !== 'success' && machine.lastResult !== 'unknown' && <Notice title={checkCopy[machine.lastResult].title} tone={checkCopy[machine.lastResult].tone}>
             {machine.lastResult === 'unreachable' ? 'The management interface did not respond to the last attempt.' : checkCopy[machine.lastResult].detail}
@@ -62,14 +62,14 @@ export function Details({ machine, profile, historyUrl, retrying, retryError, on
           ]} />
           <div className="detail-actions">
             <Button icon="edit" onClick={onEdit}>Edit machine</Button>
-            <Button icon="trash" onClick={() => { setDeleting(machine); setProblem(''); }}>Delete machine</Button>
             <Button icon="refresh" disabled={retrying} onClick={onRetry}>{retrying ? 'Checking…' : 'Retry now'}</Button>
+            <Button className="detail-delete" icon="trash" variant="quiet" onClick={() => { setDeleting(machine); setProblem(''); }}>Delete machine</Button>
           </div>
         </section>
-        <section className="content-card detail-card" aria-labelledby="status-heading">
+        <section className="detail-card detail-panel" aria-labelledby="status-heading">
           <header className="section-heading">
             <span className="section-icon"><Icon name="desktop" /></span>
-            <div><h2 id="status-heading">Power and consoles</h2><p>Observations reported by the management interface.</p></div>
+            <h2 id="status-heading">Power and consoles</h2>
           </header>
           <Facts rows={[
             ['Current power', <Chip tone={machine.power === 'on' ? 'good' : machine.power === 'off' ? 'neutral' : 'warn'}>{powerLabel(machine.power)}</Chip>],
@@ -86,7 +86,7 @@ export function Details({ machine, profile, historyUrl, retrying, retryError, on
           {historyUrl && <a className="button" href={historyUrl} target="_blank" rel="noopener noreferrer"><Icon name="external" />Open Grafana history</a>}
         </section>
       </div>
-      <section className="content-card detail-card inventory-card" aria-labelledby="inventory-heading">
+      <section className="detail-card detail-panel inventory-card" aria-labelledby="inventory-heading">
         <header className="section-heading">
           <span className="section-icon"><Icon name="server" /></span>
           <div><h2 id="inventory-heading">Hardware inventory</h2>
@@ -102,7 +102,11 @@ export function Details({ machine, profile, historyUrl, retrying, retryError, on
         </>])} />}
       </section>
       {deleting && <Dialog title="Delete machine?" onClose={() => setDeleting(undefined)} closeDisabled={busy}>
-        <p>Remove <strong>{deleting.name}</strong> (<code>{deleting.address}</code>) from the shared fleet for everyone?</p>
+        <Facts rows={[
+          ['Machine', <strong>{deleting.name}</strong>],
+          ['AMT address', <code>{deleting.address}</code>],
+        ]} />
+        <p>Remove this machine from the shared fleet for everyone?</p>
         <p>Polling stops, open consoles close, and any login saved only for this machine is removed. Shared logins and power history stay saved. The machine’s power and firmware settings stay unchanged.</p>
         {problem && <Notice title="Machine could not be deleted" tone="danger">{problem}</Notice>}
         <div className="actions">

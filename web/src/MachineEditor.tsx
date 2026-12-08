@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { ArrowRight, ChevronDown, CircleCheck, KeyRound, ShieldAlert, Wifi, WifiOff } from 'lucide-react';
 import { api, errorMessage, type Machine, type MachineCheck, type Profile } from './api';
 import { checkCopy, consoleSetting, powerLabel } from './presentation';
 import { ProfileDialog } from './Profiles';
-import { Button, Chip, Facts, Icon, Notice } from './ui';
+import { Button, Chip, Facts, Notice } from './ui';
+import './interiors.css';
 
 interface MachineEditorProps {
   machine?: Machine;
@@ -22,8 +24,9 @@ export function MachineEditor({ machine, profiles, simulated, onSave, onProfileS
   const [password, setPassword] = useState('');
   const [check, setCheck] = useState<MachineCheck>();
   const [profileDialog, setProfileDialog] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<'checking' | 'saving'>();
   const [problem, setProblem] = useState('');
+  const busy = Boolean(activity);
   const retainsLocal = Boolean(machine && !machine.profileId && source === 'local');
   const canRetainLocal = retainsLocal && !username && !password;
   const profile = profiles.find((item) => item.id === profileId);
@@ -43,7 +46,7 @@ export function MachineEditor({ machine, profiles, simulated, onSave, onProfileS
     event.preventDefault();
     if (busy || !canCheck) return;
     invalidate();
-    setBusy(true);
+    setActivity('checking');
     try {
       const draft = { machineId: machine?.id, address: address.trim(), name: name.trim() };
       const binding = source === 'shared' ? { profileId } : canRetainLocal ? {} : { username: username.trim(), password };
@@ -52,13 +55,13 @@ export function MachineEditor({ machine, profiles, simulated, onSave, onProfileS
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
-      setBusy(false);
+      setActivity(undefined);
     }
   }
 
   async function save(rename: boolean) {
     if (busy) return;
-    setBusy(true);
+    setActivity('saving');
     setProblem('');
     try {
       if (rename && machine && canRename) {
@@ -69,7 +72,7 @@ export function MachineEditor({ machine, profiles, simulated, onSave, onProfileS
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
-      setBusy(false);
+      setActivity(undefined);
     }
   }
 
@@ -82,70 +85,88 @@ export function MachineEditor({ machine, profiles, simulated, onSave, onProfileS
     invalidate();
   }
 
+  const unreachable = check?.result === 'unreachable';
+  const SummaryIcon = unreachable ? WifiOff : check?.result === 'success' ? CircleCheck : check || problem ? ShieldAlert : Wifi;
+  const panelTitle = activity === 'checking' ? 'Checking AMT connection…' : activity === 'saving' ? 'Saving machine…' : unreachable ? 'Host unreachable' : outcome?.title ?? 'Test your connection';
+  const panelSummary = unreachable
+    ? `Save ${name.trim() || address.trim()} as pending. The server will retry automatically.`
+    : outcome?.detail ?? 'Verify the address and AMT login before saving the machine.';
+
   return (
-    <section className="content-card editor-card" aria-labelledby="machine-editor-title">
-      <header className="section-heading">
-        <span className="section-icon"><Icon name={machine ? 'edit' : 'server'} /></span>
-        <div>
-          <h2 id="machine-editor-title">{machine ? 'Edit machine' : 'Add machine'}</h2>
-          <p>Enter the Intel AMT management hostname or IP for an already provisioned machine.</p>
-        </div>
-      </header>
-      <form className="editor-form" onSubmit={testConnection} autoComplete="off">
-        <fieldset disabled={busy}>
-          <div className="field-pair">
-            <label>AMT hostname or IP
-              <input value={address} className="mono" placeholder={simulated ? 'node-01.example.test' : 'Hostname or IP'} onChange={(event) => { setAddress(event.target.value); invalidate(); }} autoCapitalize="none" spellCheck={false} maxLength={253} required />
-            </label>
-            <label>Display name <span className="optional">(optional)</span>
-              <input value={name} placeholder="Defaults to management address" onChange={(event) => { setName(event.target.value); invalidate(); }} maxLength={80} />
-            </label>
-          </div>
-          {simulated && !machine && <p className="field-help">Simulator addresses: <code>node-01.example.test</code> for a reachable host or <code>offline.example.test</code> for a pending host.</p>}
-          <div className="form-section">
-            <div className="form-section-header">
-              <h3>AMT login</h3>
-              {machine && <Chip>{machine.profileId ? `Shared · ${savedBinding?.name ?? 'Saved login'}` : 'This machine only'}</Chip>}
-            </div>
-            <div className="segmented" role="group" aria-label="Credential source">
-              <Button aria-pressed={source === 'shared'} onClick={() => chooseSource('shared')}>{machine && !machine.profileId ? 'Switch to shared login' : 'Shared login'}</Button>
-              <Button aria-pressed={source === 'local'} onClick={() => chooseSource('local')}>{machine?.profileId ? 'Use machine-specific login' : 'This machine only'}</Button>
-            </div>
-            {source === 'shared' ? (
-              <div className="login-source">
-                {profiles.length > 0 ? <label>Saved login
-                  <select value={profileId} onChange={(event) => { setProfileId(event.target.value); invalidate(); }}>
-                    <option value="" disabled>Select shared login</option>
-                    {profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
-                </label> : <p className="field-help">Create a shared login to use it across your fleet.</p>}
-                <Button icon="plus" onClick={() => setProfileDialog(true)}>New shared login</Button>
+    <section className="machine-editor" aria-label={machine ? 'Edit machine settings' : 'Enroll a machine'}>
+      <form className="machine-editor-form" onSubmit={testConnection} autoComplete="off">
+        <fieldset className="machine-editor-grid" disabled={busy}>
+          <div className="machine-editor-fields">
+            <section className="enrollment-step" aria-labelledby="machine-identity-heading">
+              <h2 id="machine-identity-heading"><span aria-hidden="true">01</span>Machine identity</h2>
+              <label>Display name <span className="optional">(optional)</span>
+                <input value={name} placeholder="Defaults to management address" onChange={(event) => { setName(event.target.value); invalidate(); }} maxLength={80} />
+              </label>
+              <label>AMT hostname or IP
+                <input value={address} className="mono" placeholder={simulated ? 'node-01.example.test' : 'Hostname or IP'} onChange={(event) => { setAddress(event.target.value); invalidate(); }} autoCapitalize="none" spellCheck={false} maxLength={253} required />
+              </label>
+              {simulated && !machine && <p className="field-help">Simulator addresses: <code>node-01.example.test</code> for a reachable host or <code>offline.example.test</code> for a pending host.</p>}
+            </section>
+            <section className="enrollment-step enrollment-login" aria-labelledby="machine-login-heading">
+              <div className="enrollment-step-heading">
+                <h2 id="machine-login-heading"><span aria-hidden="true">02</span>AMT login</h2>
+                {machine && <Chip>{machine.profileId ? `Shared · ${savedBinding?.name ?? 'Saved login'}` : 'This machine only'}</Chip>}
               </div>
-            ) : (
-              <>
-                <div className="field-pair">
-                  <label>AMT username<input autoComplete="off" value={username} onChange={(event) => { setUsername(event.target.value); invalidate(); }} required={!canRetainLocal} /></label>
-                  <label>AMT password<input type="password" autoComplete="new-password" value={password} onChange={(event) => { setPassword(event.target.value); invalidate(); }} required={!canRetainLocal} /></label>
+              <div className="enrollment-source" role="group" aria-label="Credential source">
+                <Button aria-pressed={source === 'shared'} onClick={() => chooseSource('shared')}>{machine && !machine.profileId ? 'Switch to shared login' : 'Shared login'}</Button>
+                <Button aria-pressed={source === 'local'} onClick={() => chooseSource('local')}>{machine?.profileId ? 'Use machine-specific login' : 'This machine only'}</Button>
+              </div>
+              {source === 'shared' ? (
+                <div className="enrollment-shared">
+                  {profiles.length > 0 ? <label>
+                    <span className="editor-select-label">Saved login</span>
+                    <span className="enrollment-select">
+                      <KeyRound aria-hidden="true" />
+                      <select value={profileId} onChange={(event) => { setProfileId(event.target.value); invalidate(); }}>
+                        <option value="" disabled>Select shared login</option>
+                        {profiles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden="true" />
+                    </span>
+                  </label> : <p className="field-help">Create a shared login to use it across your fleet.</p>}
+                  <Button variant="quiet" icon="plus" onClick={() => setProfileDialog(true)}>New shared login</Button>
                 </div>
-                <p className="field-help">{retainsLocal ? 'Leave both fields blank to keep the saved machine login.' : 'These credentials apply only to this machine.'}</p>
-              </>
-            )}
+              ) : (
+                <>
+                  <div className="field-pair">
+                    <label>AMT username<input autoComplete="off" value={username} onChange={(event) => { setUsername(event.target.value); invalidate(); }} required={!canRetainLocal} /></label>
+                    <label>AMT password<input type="password" autoComplete="new-password" value={password} onChange={(event) => { setPassword(event.target.value); invalidate(); }} required={!canRetainLocal} /></label>
+                  </div>
+                  <p className="field-help">{retainsLocal ? 'Leave both fields blank to keep the saved machine login.' : 'These credentials apply only to this machine.'}</p>
+                </>
+              )}
+            </section>
+            <div className="enrollment-cancel">
+              <Button variant="quiet" onClick={onCancel}>Cancel</Button>
+              {canRename && !check && <Button onClick={() => void save(true)}>Save display name</Button>}
+            </div>
           </div>
-          {check && outcome && <Notice title={outcome.title} tone={outcome.tone}>
-            {outcome.detail}
-            {check.result === 'success' && <Facts rows={[
-              ['Reported power', powerLabel(check.power)],
-              ['Remote Desktop', consoleSetting(check.capabilities, 'desktop').label],
-              ['Serial-over-LAN', consoleSetting(check.capabilities, 'serial').label],
-            ]} />}
-          </Notice>}
-          {problem && <Notice title="Machine change could not be completed" tone="danger">{problem}</Notice>}
-          <div className="actions">
-            <Button onClick={onCancel}>Cancel</Button>
-            {canRename && !check && <Button onClick={() => void save(true)}>Save display name</Button>}
-            <Button type="submit" variant={canSave ? undefined : 'primary'} disabled={!canCheck} icon="refresh">{busy ? 'Working…' : check ? 'Test again' : 'Test connection'}</Button>
-            {canSave && <Button variant="primary" icon="check" onClick={() => void save(false)}>{check?.result === 'unreachable' ? 'Save as pending' : machine ? 'Save changes' : 'Save machine'}</Button>}
-          </div>
+          <section className={`connection-test${outcome ? ` connection-test-${outcome.tone}` : ''}`} aria-label="Connection test">
+            <p className="connection-test-label">Connection test</p>
+            <div className="connection-test-result" role="status">
+              <SummaryIcon className="connection-test-icon" aria-hidden="true" strokeWidth={1.3} />
+              <h2>{panelTitle}</h2>
+              {!busy && <p>{panelSummary}</p>}
+              {check?.result === 'success' && !busy && <Facts rows={[
+                ['Reported power', powerLabel(check.power)],
+                ['Remote Desktop', consoleSetting(check.capabilities, 'desktop').label],
+                ['Serial-over-LAN', consoleSetting(check.capabilities, 'serial').label],
+              ]} />}
+            </div>
+            {problem && <Notice title="Machine change could not be completed" tone="danger">{problem}</Notice>}
+            <div className="connection-test-actions">
+              {canSave && <Button variant="primary" onClick={() => void save(false)}>{unreachable ? 'Save as pending' : machine ? 'Save changes' : 'Save machine'}</Button>}
+              <Button className={canSave ? 'connection-test-again' : ''} type="submit" variant={canSave ? 'quiet' : 'primary'} disabled={!canCheck}>
+                {busy ? 'Working…' : check ? 'Test again' : 'Test connection'}
+                {!canSave && <ArrowRight aria-hidden="true" />}
+              </Button>
+            </div>
+          </section>
         </fieldset>
       </form>
       {profileDialog && <ProfileDialog onClose={() => setProfileDialog(false)} onSave={(created) => {

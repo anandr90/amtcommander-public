@@ -63,6 +63,10 @@ func run(ctx context.Context) error {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// Revalidate the entry document across releases. Vite fingerprints the assets it references.
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Cache-Control", "private, no-cache")
+		}
 		static.ServeHTTP(w, r)
 	})
 	public := http.NewServeMux()

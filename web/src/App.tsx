@@ -1,12 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, grafanaLink, RequestError, type Config, type Machine, type Operation, type PowerAction, type Profile } from './api';
+import { ChevronLeft, Layers3, LockKeyhole, LockKeyholeOpen, UsersRound } from 'lucide-react';
 import { Details } from './Details';
+import { FleetOverview, formatIndex, machineLink, machineVerification } from './FleetOverview';
+import { HardwareArt } from './HardwareArt';
 import { KvmEnableDialog, type KvmEnableTarget } from './KvmEnable';
 import { MachineEditor } from './MachineEditor';
 import { PowerDialog, PowerMenu, PowerReceipt, operationActive, operationNeedsObservation, type PowerIntent } from './Power';
 import { kvmEnableListenerStatus, machineIndicator, sessionUnavailable, supportedActions } from './presentation';
 import { Profiles } from './Profiles';
-import { Button, Chip, Icon, Notice, type IconName } from './ui';
+import { Button, Icon, Notice } from './ui';
 
 const ConsoleSession = lazy(async () => {
   const module = await import('./session/ConsoleSession');
@@ -14,13 +17,38 @@ const ConsoleSession = lazy(async () => {
 });
 
 type View = 'desktop' | 'serial' | 'details';
-type Page = 'machine' | 'add' | 'edit' | 'profiles';
-
-const views: Array<{ id: View; label: string; icon: IconName }> = [
-  { id: 'desktop', label: 'Desktop', icon: 'desktop' },
-  { id: 'serial', label: 'Serial', icon: 'serial' },
-  { id: 'details', label: 'Details', icon: 'info' },
+type Page = 'fleet' | 'machine' | 'add' | 'edit' | 'profiles';
+type Route = { page: Page; id?: string; view?: View };
+const views: Array<{ id: View; label: string }> = [
+  { id: 'desktop', label: 'Desktop' }, { id: 'serial', label: 'Serial' }, { id: 'details', label: 'Details' },
 ];
+function currentRoute(): Route {
+  const [, section, rawId, part] = window.location.hash.slice(1).split('/');
+  if (section === 'logins') return { page: 'profiles' };
+  if (section === 'enroll') return { page: 'add' };
+  if (section === 'machines' && rawId) {
+    try {
+      const id = decodeURIComponent(rawId);
+      if (part === 'edit') return { page: 'edit', id };
+      return { page: 'machine', id, view: views.find(v => v.id === part)?.id };
+    } catch { /* Fall back to the fleet for malformed links. */ }
+  }
+  return { page: 'fleet' };
+}
+function useWorkspaceRoute() {
+  const [route, setRoute] = useState<Route>(currentRoute);
+  useEffect(() => {
+    const read = () => setRoute(currentRoute());
+    window.addEventListener('popstate', read);
+    window.addEventListener('hashchange', read);
+    return () => { window.removeEventListener('popstate', read); window.removeEventListener('hashchange', read); };
+  }, []);
+  function navigate(hash: string) {
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    setRoute(currentRoute());
+  }
+  return [route, navigate] as const;
+}
 
 function useFleet() {
   const [config, setConfig] = useState<Config>();
@@ -135,40 +163,77 @@ function usePowerReceipts() {
 export function App() {
   const fleet = useFleet();
   const power = usePowerReceipts();
-  const [page, setPage] = useState<Page>('machine');
-  const [selected, setSelected] = useState<string>();
-  const [view, setView] = useState<View>();
-  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const [route, navigate] = useWorkspaceRoute();
+  const page = route.page;
+  const [remembered, setRemembered] = useState<string>();
+  const narrowScreen = '(max-width: 760px)';
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia(narrowScreen).matches);
   const [expanded, setExpanded] = useState(false);
   const [intent, setIntent] = useState<PowerIntent>();
   const [retry, setRetry] = useState<Record<string, { before?: string | null; until: number; problem?: string }>>({});
   const [feedback, setFeedback] = useState('');
-  const machine = selected ? fleet.machines.find((item) => item.id === selected) : fleet.machines[0];
-  const initialMachineId = !selected || (fleet.loaded && !machine) ? fleet.machines[0]?.id : undefined;
-  useEffect(() => { if (initialMachineId) setSelected(initialMachineId); }, [initialMachineId]);
-  const activeView = view ?? (machine?.status === 'verified' ? 'desktop' : 'details');
-  const fleetHidden = expanded || collapsed;
+  const firstHeading = useRef<HTMLHeadingElement>(null);
+  const reopen = useRef<HTMLButtonElement>(null);
+  const closeRail = useRef<HTMLButtonElement>(null);
+  const previousPage = useRef(page + '/' + (route.id ?? ''));
+  const machine = fleet.machines.find(item => item.id === route.id);
   const machinePage = page === 'machine' && Boolean(machine);
+  const activeView = route.view ?? (machine?.status === 'verified' ? 'desktop' : 'details');
+  const fleetHidden = expanded || collapsed;
   const receipt = machine && power.receipts[machine.id];
   const retryState = machine && retry[machine.id];
   const retrying = Boolean(retryState && !retryState.problem && machine?.lastAttemptAt === retryState.before && retryState.until > Date.now());
-  const title = machinePage || page === 'edit' ? machine?.name : page === 'add' ? 'Add machine' : page === 'profiles' ? 'AMT logins' : 'Machines';
-  const showAddress = (machinePage || page === 'edit') && machine;
-  const indicator = machine ? machineIndicator(machine) : undefined;
+  const title = page === 'fleet' ? 'Fleet' : page === 'profiles' ? 'Shared logins' : page === 'edit' ? 'Edit machine' : page === 'add' ? 'Add machine' : machine?.name ?? 'Machine';
+  const index = formatIndex(fleet.machines.findIndex(item => item.id === route.id));
+  const indicator = machine ? (fleet.problem ? { label: 'Unverified', tone: 'neutral' } : machineIndicator(machine)) : undefined;
+  const fleetCounts = fleet.machines.reduce((counts, item) => {
+    const state = machineVerification(item).label;
+    if (state === 'Verified') counts.verified++;
+    else if (state === 'Pending') counts.pending++;
+    else counts.attention++;
+    return counts;
+  }, { verified: 0, pending: 0, attention: 0 });
 
-  function openPage(next: Page) {
-    setPage(next);
+  useEffect(() => {
+    const query = window.matchMedia(narrowScreen);
+    const resized = () => setCollapsed(query.matches);
+    query.addEventListener('change', resized);
+    return () => query.removeEventListener('change', resized);
+  }, []);
+  useEffect(() => {
+    const target = page + '/' + (route.id ?? '');
+    if (target !== previousPage.current) {
+      setExpanded(false);
+      if (window.matchMedia(narrowScreen).matches) setCollapsed(true);
+      firstHeading.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    previousPage.current = target;
+  }, [page, route.id]);
+
+  function toggleRail(show: boolean) {
+    setExpanded(false);
+    setCollapsed(!show);
+    window.requestAnimationFrame(() => (show ? closeRail : reopen).current?.focus({ preventScroll: true }));
+  }
+  function move(hash: string) {
     setExpanded(false);
     setFeedback('');
+    if (window.matchMedia(narrowScreen).matches) setCollapsed(true);
+    navigate(hash);
   }
-
+  function openPage(next: Page) {
+    if (next === 'machine' && machine) move(machineLink(machine));
+    else if (next === 'edit' && machine) move('#/machines/' + encodeURIComponent(machine.id) + '/edit');
+    else move(next === 'add' ? '#/enroll' : next === 'profiles' ? '#/logins' : '#/fleet');
+  }
   function chooseMachine(item: Machine, nextView?: View) {
-    setSelected(item.id);
-    setView(nextView ?? (item.status === 'verified' ? 'desktop' : 'details'));
-    if (window.matchMedia('(max-width: 760px)').matches) setCollapsed(true);
-    openPage('machine');
+    setRemembered(item.id);
+    move(nextView ? '#/machines/' + encodeURIComponent(item.id) + '/' + nextView : machineLink(item));
   }
-
+  function setView(next: View) {
+    if (machine) chooseMachine(machine, next);
+  }
   function acceptMachine(saved: Machine) {
     fleet.acceptMachine(saved);
     chooseMachine(saved, 'details');
@@ -195,58 +260,62 @@ export function App() {
 
   return (
     <div className={`app-shell ${fleetHidden ? 'fleet-hidden' : ''} ${expanded ? 'console-expanded' : ''}`}>
+      <a className="skip-link" href="#workspace" onClick={event => { event.preventDefault(); firstHeading.current?.focus(); }}>Skip to workspace</a>
       <aside className="sidebar" id="fleet" aria-label="Fleet" hidden={fleetHidden}>
-        <div className="brand"><span className="brand-mark"><Icon name="terminal" /></span><span>AMTCommander</span></div>
+        <div className="brand">
+          <button type="button" className="brand-home" aria-label="AMTCommander home" onClick={() => openPage('fleet')}>
+            <svg viewBox="0 0 32 34" aria-hidden="true" className="brand-emblem"><path fill="currentColor" d="M1 12 24 1l7 4L8 16zm0 8 23-11 7 4L8 24zm0 8 23-11 7 4L8 32z"/></svg>
+            <span>AMTCommander</span>
+          </button>
+          <button type="button" ref={closeRail} className="rail-toggle" aria-controls="fleet" aria-expanded="true" aria-label="Collapse machine list" title="Collapse machine list" onClick={() => toggleRail(false)}><ChevronLeft size={20} /></button>
+        </div>
+        <nav className="workspace-nav" aria-label="Workspace">
+          <button type="button" className="rail-link" aria-current={page === 'fleet' ? 'page' : undefined} data-section={page === 'add' || undefined} onClick={() => openPage('fleet')}><span className="fleet-symbol" aria-hidden="true" />Fleet</button>
+          <button type="button" className="rail-link fleet-library" aria-current={page === 'profiles' ? 'page' : undefined} aria-description="AMT logins shared with the fleet" disabled={!fleet.config} onClick={() => openPage('profiles')}><Icon name="key" />Shared logins</button>
+        </nav>
         <div className="fleet-content">
-          <div className="fleet-heading"><h2>Machines <span>{fleet.machines.length}</span></h2><Button icon="plus" variant="quiet" className="icon-button" aria-label="Add machine" title="Add machine" disabled={!fleet.config} onClick={() => openPage('add')} /></div>
-          {fleet.machines.length === 0 && <p className="fleet-empty">{fleet.loaded ? 'No machines yet' : 'Loading fleet…'}</p>}
+          <div className="fleet-heading"><h2>Machines</h2>{page !== 'fleet' && page !== 'add' && <Button icon="plus" variant="quiet" className="icon-button" aria-label="Add machine" title="Add machine" disabled={!fleet.config} onClick={() => openPage('add')} />}</div>
+          {!fleet.machines.length && <p className="fleet-empty">{fleet.loaded ? 'No machines yet' : fleet.problem ? 'Fleet unavailable' : 'Loading fleet…'}</p>}
           <ul className="fleet-list">
-            {fleet.machines.map((item) => {
-              const status = machineIndicator(item);
-              return (
-                <li key={item.id}>
-                  <button type="button" className="fleet-machine" aria-current={machine?.id === item.id && (page === 'machine' || page === 'edit') ? 'page' : undefined} onClick={() => chooseMachine(item)}>
-                    <Icon name="server" />
-                    <span className="fleet-machine-label"><strong>{item.name}</strong><span className="fleet-address">{item.address}</span><span className={`fleet-status ${status.tone}`}><span className="chip-dot" />{status.label}</span></span>
-                  </button>
-                </li>
-              );
-            })}
+            {fleet.machines.map(item => <li key={item.id}>
+              <button type="button" className="fleet-machine" aria-label={item.name} title={item.name + ' · ' + item.address}
+                aria-current={route.id === item.id && (page === 'machine' || page === 'edit') ? 'page' : undefined} onClick={() => chooseMachine(item)}>
+                <span className="rail-marker" aria-hidden="true" /><strong>{item.name}</strong>
+              </button>
+            </li>)}
           </ul>
         </div>
-        <div className="fleet-footer">
-          <button type="button" className="fleet-library" aria-current={page === 'profiles' ? 'page' : undefined} disabled={!fleet.config} onClick={() => openPage('profiles')}><Icon name="key" />AMT logins</button>
-        </div>
+        <div className="fleet-footer"><UsersRound size={18} strokeWidth={1.6} aria-hidden="true" /><span>Fleet operators</span></div>
       </aside>
-      <main className="workspace">
-        <header className="workspace-header">
-          <Button icon="panel" className="icon-button sidebar-toggle" variant="quiet" aria-controls="fleet" aria-expanded={!fleetHidden} aria-label={fleetHidden ? 'Open machine list' : 'Collapse machine list'} title={fleetHidden ? 'Open machine list' : 'Collapse machine list'} onClick={() => {
-            if (expanded) { setExpanded(false); setCollapsed(false); }
-            else setCollapsed(!collapsed);
-          }} />
-          <div className="current-target">
-            <h1>{title ?? 'Machines'}</h1>
-            {showAddress && <span className="target-address">{machine.address}</span>}
-          </div>
-          <div className="header-actions">
-            {fleet.config?.simulated && <Chip tone="warn">Simulated mode</Chip>}
-            {machinePage && machine && indicator && <span className="target-state"><Chip tone={indicator.tone}>{indicator.label}</Chip></span>}
-            {machinePage && machine && <PowerMenu key={machine.id} machine={machine} operation={receipt} disabled={Boolean(fleet.problem)} onAction={requestPower} />}
+      <main className={'workspace page-' + page} id="workspace">
+        <header className={'workspace-header hero-' + (page === 'machine' ? 'machine' : page === 'fleet' ? 'fleet' : 'secondary')}>
+          <div className="hero-art" aria-hidden="true"><HardwareArt variant={page === 'fleet' ? 'fleet' : page === 'add' || page === 'edit' ? 'enroll' : 'machine'} /></div>
+          <div className="hero-info">
+            <div className="hero-eyebrow">{fleetHidden && <button type="button" ref={reopen} className="reopen-fleet" aria-controls="fleet" aria-expanded="false" aria-label="Open machine list" title="Open machine list" onClick={() => toggleRail(true)}><Icon name="panel" /></button>}
+              {page === 'fleet' || page === 'profiles' ? <span>Workspace</span> : <button type="button" className="hero-crumb" onClick={() => openPage('fleet')}>Fleet</button>}
+              <span aria-hidden="true">/</span><span>{page === 'machine' ? 'Machine ' + (machine ? index : '—') : page === 'edit' ? 'Edit machine' : page === 'add' ? 'Enrollment' : page === 'profiles' ? '02' : '01'}</span>
+              <i aria-hidden="true" />
+            </div>
+            <h1 ref={firstHeading} tabIndex={-1}>{title}</h1>
+            {page === 'fleet' && <div className="fleet-summary">{fleet.loaded && !fleet.problem ? <>
+              <span>{fleet.machines.length} {fleet.machines.length === 1 ? 'machine' : 'machines'}</span><b aria-hidden="true">/</b><span>{fleetCounts.verified} verified</span><b aria-hidden="true">/</b><span>{fleetCounts.pending} pending</span>
+              {fleetCounts.attention > 0 && <><b aria-hidden="true">/</b><span>{fleetCounts.attention} to review</span></>}
+            </> : fleet.problem ? 'Fleet status unavailable' : 'Reading inventory…'}</div>}
+            {machinePage && machine && <div className="machine-header-line">
+              <code className="target-address">{machine.address}</code>
+              <div className="header-actions">
+                {indicator && <span className={'hero-indicator flag flag-' + indicator.tone}><span>{indicator.label}</span></span>}
+                <PowerMenu key={machine.id} machine={machine} operation={receipt} disabled={Boolean(fleet.problem)} onAction={requestPower} />
+              </div>
+            </div>}
+            {page === 'profiles' && <p className="hero-subtitle">AMT credentials for the shared fleet.</p>}
           </div>
         </header>
         {machinePage && <nav className="view-tabs" aria-label="Machine views">
-          {views.map((item) => (
-            <button type="button" key={item.id} aria-current={activeView === item.id ? 'page' : undefined} onClick={() => { setView(item.id); setExpanded(false); }}>
-              <Icon name={item.icon} />{item.label}
-            </button>
-          ))}
+          <span className="machine-index" aria-hidden="true">{index}</span>
+          {views.map(item => <button type="button" key={item.id} aria-current={activeView === item.id ? 'page' : undefined} onClick={() => setView(item.id)}>{item.label}</button>)}
         </nav>}
         <div className={`workspace-content ${machinePage && activeView !== 'details' ? 'console-content' : ''}`}>
-          {fleet.config?.simulated === false && fleet.config.transport === 'legacy' && (
-            <Notice title="Legacy AMT connections" tone="warn">
-              The server connects to every AMT device without encryption and uses Digest authentication. Browser access uses HTTPS and Authentik.
-            </Notice>
-          )}
           {fleet.problem && <Notice title={fleet.config ? 'Fleet data could not be refreshed' : 'AMTCommander could not load'} tone="danger">
             {fleet.problem}{' '}{fleet.signIn ? <a className="button" href="/">Sign in again</a> : <Button onClick={fleet.config ? () => void fleet.refresh() : fleet.retryBoot}>Try again</Button>}
           </Notice>}
@@ -261,30 +330,31 @@ export function App() {
           }} />}
           {fleet.config && (page === 'add' || (page === 'edit' && machine)) && (
             <MachineEditor key={page === 'edit' ? machine?.id : 'new'} machine={page === 'edit' ? machine : undefined}
-              profiles={fleet.profiles} simulated={fleet.config.simulated} onSave={acceptMachine} onProfileSave={fleet.acceptProfile} onCancel={() => openPage('machine')} />
+              profiles={fleet.profiles} simulated={fleet.config.simulated} onSave={acceptMachine} onProfileSave={fleet.acceptProfile} onCancel={() => { if (page === 'edit' && machine) chooseMachine(machine, 'details'); else openPage('fleet'); }} />
           )}
           {machinePage && machine && (activeView === 'details' ? (
             <Details key={machine.id} machine={machine} profile={fleet.profiles.find((profile) => profile.id === machine.profileId)}
               historyUrl={grafanaLink(fleet.config?.grafanaUrl, machine.id)} retrying={retrying} retryError={retryState?.problem} onRetry={() => void retryMachine()} onEdit={() => openPage('edit')} onRemove={(removed) => {
                 fleet.removeMachine(removed.id);
-                setSelected(current => current === removed.id ? undefined : current);
-                setView('details');
+                if (remembered === removed.id) setRemembered(undefined);
+                openPage('fleet');
                 setFeedback(`${removed.name} deleted from the fleet`);
               }} />
           ) : (
             <MachineConsole key={`${machine.id}/${activeView}`} machine={machine} mode={activeView}
               stale={Boolean(fleet.problem)} expanded={expanded} onToggleExpanded={() => setExpanded(!expanded)}
-              onMachineUpdated={fleet.acceptMachine} onRefresh={fleet.refresh} />
+              onMachineUpdated={fleet.acceptMachine} onRefresh={fleet.refresh} onReviewDetails={() => setView('details')} />
           ))}
-          {page === 'machine' && !machine && !fleet.problem && (fleet.loaded ? (
-            <section className="empty-fleet" aria-labelledby="empty-heading">
-              <span className="empty-fleet-icon"><Icon name="server" /></span>
-              <h2 id="empty-heading">Add your first machine</h2>
-              <p>Connect an Intel AMT host to manage power and open its remote consoles.</p>
-              <Button variant="primary" icon="plus" onClick={() => openPage('add')}>Add machine</Button>
-            </section>
-          ) : <div className="loading" role="status">Loading fleet…</div>)}
+          {page === 'fleet' && <FleetOverview machines={fleet.machines} loaded={fleet.loaded} problem={Boolean(fleet.problem)} allowAdd={Boolean(fleet.config) && !fleet.problem} remembered={remembered} chooseMachine={chooseMachine} addMachine={() => openPage('add')} />}
+          {(page === 'machine' || page === 'edit') && !machine && !fleet.problem && (fleet.loaded ? <Notice title="Machine is no longer in this fleet" tone="warn"><Button onClick={() => openPage('fleet')}>Return to Fleet</Button></Notice> : <div className="loading" role="status">Loading machine…</div>)}
         </div>
+        {fleet.config && <footer className="workspace-footer">
+          {fleet.config.simulated ? <div className="transport-status"><Layers3 aria-hidden="true" /><strong>Simulated mode</strong><p>No physical devices are connected.</p></div>
+            : fleet.config.transport === 'legacy' ? <div className="transport-status transport-legacy" role="status">
+              <LockKeyholeOpen aria-hidden="true" /><strong>Legacy AMT<span className="sr-only"> connections</span></strong><p>Device traffic is unencrypted.</p>
+              <details><summary aria-label="About legacy AMT connections">Details</summary><p>The server connects to every AMT device without encryption and uses Digest authentication. Browser access uses HTTPS and Authentik.</p></details>
+            </div> : <div className="transport-status"><LockKeyhole aria-hidden="true" /><strong>AMT over TLS</strong><p>Device certificates are verified.</p></div>}
+        </footer>}
       </main>
       {intent && <PowerDialog intent={intent} targetMatches={machine?.id === intent.machineId && machine.name === intent.name && machine.address === intent.address}
         allowed={Boolean(machine && !fleet.problem && supportedActions(machine).includes(intent.action))}
@@ -297,9 +367,9 @@ export function App() {
   );
 }
 
-function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMachineUpdated, onRefresh }: {
+function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMachineUpdated, onRefresh, onReviewDetails }: {
   machine: Machine; mode: 'desktop' | 'serial'; stale: boolean; expanded: boolean; onToggleExpanded: () => void;
-  onMachineUpdated: (machine: Machine) => void; onRefresh: () => Promise<void>;
+  onMachineUpdated: (machine: Machine) => void; onRefresh: () => Promise<void>; onReviewDetails: () => void;
 }) {
   const [kvmTarget, setKvmTarget] = useState<KvmEnableTarget>();
   const [kvmEnabled, setKvmEnabled] = useState(false);
@@ -318,7 +388,7 @@ function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMa
         <button type="button" className="notification-close" aria-label="Dismiss message" onClick={() => setKvmEnabled(false)}><Icon name="close" /></button>
       </Notice>}
       <Suspense fallback={<div role="status" className="console-loading">Loading console…</div>}>
-        <ConsoleSession machineId={machine.id} machineName={machine.name} managementAddress={machine.address} mode={mode}
+        <ConsoleSession machine={machine} stale={stale} onReviewDetails={onReviewDetails} machineId={machine.id} machineName={machine.name} managementAddress={machine.address} mode={mode}
           available={!unavailableReason} unavailableReason={unavailableReason} expanded={expanded} onToggleExpanded={onToggleExpanded}
           unavailableAction={listenerStatus && <Button variant="primary" icon="desktop" onClick={() => {
             setKvmEnabled(false);

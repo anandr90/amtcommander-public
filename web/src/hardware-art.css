@@ -1,0 +1,28 @@
+.hardware-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  pointer-events: none;
+  user-select: none;
+  object-fit: contain;
+  object-position: right center;
+}
+img.hardware-art-fleet {
+  object-position: right bottom;
+  /* Keep the pale space around the equipment clear of the original header rule. */
+  clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%, 0 40%, 9% 40%);
+  mask-image: linear-gradient(to right, transparent, black 3%);
+}
+img.hardware-art-machine, img.hardware-art-enroll {
+  mask-image: linear-gradient(to right, transparent, black 2%, black 98%, transparent),
+              linear-gradient(to bottom, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
+}
+img.hardware-art-console {
+  object-position: center;
+  mix-blend-mode: lighten;
+  mask-image: linear-gradient(to right, transparent, black 3%, black 96%, transparent),
+              linear-gradient(to bottom, transparent, black 5%, black 95%, transparent);
+  mask-composite: intersect;
+}

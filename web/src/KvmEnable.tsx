@@ -44,7 +44,7 @@ export function KvmEnableDialog({ target, allowed, onClose, onEnabled, onRefresh
         <Notice title="Shared redirection listener" tone="warn">
           Enabling this listener may also make already enabled Serial-over-LAN (SOL) or IDE Redirection (IDE-R) reachable.
         </Notice>
-        <label className="checkbox-label">
+        <label className="checkbox-label listener-confirmation">
           <input type="checkbox" checked={allowListener} disabled={busy || !allowed} onChange={(event) => setAllowListener(event.target.checked)} />
           Also enable the AMT redirection listener
         </label>
