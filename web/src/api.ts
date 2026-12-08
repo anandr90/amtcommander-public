@@ -77,6 +77,22 @@ export interface MachineCheck {
   inventory?: Record<string, string> | null;
 }
 
+export type TelemetryMinutes = 15 | 60;
+
+export interface MachineTelemetry {
+  end: number;
+  step: number;
+  minutes: TelemetryMinutes;
+  hostMapped: boolean;
+  iface?: string;
+  cpu: Array<number | null>;
+  mem: Array<number | null>;
+  rx: Array<number | null>;
+  tx: Array<number | null>;
+  power: Array<number | null>;
+  age: Array<number | null>;
+}
+
 export interface Operation {
   id: string;
   machineId: string;
@@ -136,6 +152,8 @@ export const api = {
     request<void>(machinePath(id), { method: 'DELETE', body: { expectedName: name, expectedAddress: address } }),
   renameMachine: (id: string, name: string) => request<Machine>(machinePath(id), { method: 'PUT', body: { name } }),
   retry: (id: string) => request<{ attemptId: string }>(machinePath(id) + '/retry', { method: 'POST' }),
+  telemetry: (id: string, minutes: TelemetryMinutes, signal?: AbortSignal) =>
+    request<MachineTelemetry>(machinePath(id) + `/telemetry?minutes=${minutes}`, { signal }),
   enableKvm: (id: string, expectedAddress: string, allowListener: boolean) =>
     request<Machine>(machinePath(id) + '/kvm/enable', { method: 'POST', body: { expectedAddress, allowListener } }),
   power: (id: string, action: PowerAction, expectedAddress: string, key: string) => request<Operation>(machinePath(id) + '/power-actions', { method: 'POST', body: { action, expectedAddress }, key }),

@@ -50,6 +50,7 @@ func run(ctx context.Context) error {
 	defer b.Close()
 	app := http.NewServeMux()
 	f.Register(app, b.EndMachineSessions)
+	f.RegisterTelemetry(app, s.telemetry)
 	b.Register(app)
 	app.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

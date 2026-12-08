@@ -1,0 +1,229 @@
+.console-telemetry {
+  min-width: 0;
+  container: console-telemetry / inline-size;
+  padding-block: 18px 4px;
+}
+
+.telemetry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 11px;
+}
+
+.telemetry-source,
+.telemetry-note,
+.telemetry-message {
+  color: var(--muted, #c2b8ac);
+  font: 12px/1.35 var(--mono, monospace);
+}
+
+.telemetry-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+
+.telemetry-source::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 2px;
+  background: var(--gold, #efb64c);
+}
+
+.telemetry-header h3 {
+  margin: 2px 0 0;
+  font-size: clamp(21px, 2.4vw, 30px);
+  font-weight: 660;
+  line-height: 1.12;
+  letter-spacing: -.04em;
+}
+
+.telemetry-ranges {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line, #514b43);
+  border-radius: 4px;
+}
+
+.telemetry-ranges button {
+  min-width: 40px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted, #c2b8ac);
+  font: 12px var(--mono, monospace);
+}
+
+.telemetry-ranges button:hover {
+  color: var(--paper, #f5f1ea);
+  background: #ffffff13;
+}
+
+.telemetry-ranges button[aria-pressed='true'] {
+  color: var(--gold-bright, #ffd68a);
+  background: #4b3825;
+}
+
+.telemetry-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line, #514b43);
+  background: var(--surface, #181613);
+}
+
+.telemetry-card {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 9px clamp(8px, 1.25cqw, 14px);
+}
+
+.telemetry-card + .telemetry-card {
+  border-inline-start: 1px solid var(--line, #514b43);
+}
+
+.telemetry-card h4,
+.telemetry-amt h4 {
+  margin: 0;
+  color: var(--muted, #c2b8ac);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.telemetry-readout {
+  font-size: clamp(23px, 3.5cqw, 35px);
+  line-height: 1.15;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+}
+
+.telemetry-readout small {
+  padding-inline-start: 5px;
+  color: var(--muted, #c2b8ac);
+  font: 12px var(--mono, monospace);
+  white-space: nowrap;
+}
+
+.telemetry-plot {
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin-block: 3px 4px;
+  overflow: hidden;
+}
+
+.telemetry-plot-empty {
+  display: flex;
+  align-items: center;
+  color: var(--muted, #c2b8ac);
+  font: 12px var(--mono, monospace);
+}
+
+.telemetry-baseline {
+  fill: none;
+  stroke: var(--line, #514b43);
+  stroke-width: 1px;
+}
+
+.telemetry-line {
+  fill: none;
+  stroke: var(--plot-color);
+  stroke-width: 1.7px;
+}
+
+.telemetry-dot {
+  fill: var(--plot-color);
+  stroke: none;
+}
+
+.telemetry-line-cpu { --plot-color: var(--gold, #efb64c); }
+.telemetry-line-memory { --plot-color: #adb99b; }
+.telemetry-line-receive { --plot-color: #dfc7a0; }
+.telemetry-line-send { --plot-color: #98abbe; stroke-dasharray: 3px 2px; }
+
+.telemetry-amt {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line, #514b43);
+}
+
+.telemetry-power {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.telemetry-power strong,
+.telemetry-amt strong {
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.telemetry-band {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 170px;
+  height: 12px;
+}
+
+.telemetry-band i {
+  flex: 1;
+  height: 8px;
+  background: var(--green, #a6d883);
+}
+
+.telemetry-band [data-state='off'] { background: #9c8c73; height: 4px; }
+.telemetry-band [data-state='sleep'] { background: #d6a958; height: 6px; }
+.telemetry-band [data-state='unknown'] { background: #675e51; height: 1px; }
+
+.telemetry-note {
+  overflow-wrap: anywhere;
+}
+
+.telemetry-window {
+  margin-block-start: 7px;
+}
+
+.telemetry-message {
+  padding: 9px 0;
+  border-block: 1px solid var(--line, #514b43);
+}
+
+.telemetry-message + .telemetry-metrics {
+  border-block-start: 0;
+}
+
+@container console-telemetry (max-width: 515px) {
+  .telemetry-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .telemetry-card-network.telemetry-card {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line, #514b43);
+  }
+}
+
+@media (pointer: coarse) {
+  .telemetry-ranges button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

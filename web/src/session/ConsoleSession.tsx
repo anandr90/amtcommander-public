@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type Reac
 import { ArrowRight, Cable, Expand, Keyboard, Minimize, Monitor, Unplug } from 'lucide-react'
 import type { Machine } from '../api'
 import { HardwareArt } from '../HardwareArt'
+import { ConsoleTelemetry } from './ConsoleTelemetry'
 import { desktopViewer, serialViewer, type ConsoleViewer } from './viewers'
 import './session.css'
 
@@ -417,6 +418,7 @@ export function ConsoleSession({
         {error && <span role="alert">{error}</span>}
         {desktop && state === 'controlling' && <button className="button button-quiet" type="button" onMouseDown={holdFocus} onClick={() => connection.current?.viewer?.specialKeys?.()}>Send Ctrl + Alt + Del</button>}
       </footer>}
+      <ConsoleTelemetry machineId={machineId} hidden={expanded} />
     </section>
   )
 }

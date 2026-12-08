@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, grafanaLink, RequestError, type Config, type Machine, type Operation, type PowerAction, type Profile } from './api';
-import { ChevronLeft, Layers3, LockKeyhole, LockKeyholeOpen, UsersRound } from 'lucide-react';
+import { ChevronLeft, Layers3, LockKeyhole, LockKeyholeOpen, PanelsTopLeft, UsersRound } from 'lucide-react';
 import { Details } from './Details';
 import { FleetOverview, formatIndex, machineLink, machineVerification } from './FleetOverview';
 import { HardwareArt } from './HardwareArt';
@@ -270,17 +270,26 @@ export function App() {
           <button type="button" ref={closeRail} className="rail-toggle" aria-controls="fleet" aria-expanded="true" aria-label="Collapse machine list" title="Collapse machine list" onClick={() => toggleRail(false)}><ChevronLeft size={20} /></button>
         </div>
         <nav className="workspace-nav" aria-label="Workspace">
-          <button type="button" className="rail-link" aria-current={page === 'fleet' ? 'page' : undefined} data-section={page === 'add' || undefined} onClick={() => openPage('fleet')}><span className="fleet-symbol" aria-hidden="true" />Fleet</button>
+          <button type="button" className="rail-link" aria-current={page === 'fleet' ? 'page' : undefined} data-section={page === 'add' || undefined} onClick={() => openPage('fleet')}><PanelsTopLeft strokeWidth={1.65} aria-hidden="true" />Fleet</button>
           <button type="button" className="rail-link fleet-library" aria-current={page === 'profiles' ? 'page' : undefined} aria-description="AMT logins shared with the fleet" disabled={!fleet.config} onClick={() => openPage('profiles')}><Icon name="key" />Shared logins</button>
         </nav>
         <div className="fleet-content">
-          <div className="fleet-heading"><h2>Machines</h2>{page !== 'fleet' && page !== 'add' && <Button icon="plus" variant="quiet" className="icon-button" aria-label="Add machine" title="Add machine" disabled={!fleet.config} onClick={() => openPage('add')} />}</div>
+          <div className="fleet-heading">
+            <h2>Machines</h2>
+            <div className="fleet-heading-tools">
+              {page !== 'fleet' && page !== 'add' && <Button icon="plus" variant="quiet" className="icon-button" aria-label="Add machine" title="Add machine" disabled={!fleet.config} onClick={() => openPage('add')} />}
+              {fleet.loaded && <span className="fleet-count">
+                <span aria-hidden="true">{String(fleet.machines.length).padStart(2, '0')}</span>
+                <span className="sr-only">{fleet.machines.length} {fleet.machines.length === 1 ? 'machine' : 'machines'} in fleet</span>
+              </span>}
+            </div>
+          </div>
           {!fleet.machines.length && <p className="fleet-empty">{fleet.loaded ? 'No machines yet' : fleet.problem ? 'Fleet unavailable' : 'Loading fleet…'}</p>}
           <ul className="fleet-list">
             {fleet.machines.map(item => <li key={item.id}>
               <button type="button" className="fleet-machine" aria-label={item.name} title={item.name + ' · ' + item.address}
                 aria-current={route.id === item.id && (page === 'machine' || page === 'edit') ? 'page' : undefined} onClick={() => chooseMachine(item)}>
-                <span className="rail-marker" aria-hidden="true" /><strong>{item.name}</strong>
+                <span className="device-glyph" aria-hidden="true" /><strong>{item.name}</strong>
               </button>
             </li>)}
           </ul>

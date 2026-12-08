@@ -21,7 +21,11 @@ for (const { name, config, showNotice } of modes) {
       await expect(notice.getByText('Device traffic is unencrypted.')).toBeVisible();
       await notice.getByLabel('About legacy AMT connections').click();
       await expect(notice.getByText(/every AMT device without encryption and uses Digest authentication/)).toBeVisible();
-      await expect(notice.getByText(/Browser access uses HTTPS and Authentik/)).toBeVisible();
+      const explanation = notice.getByText(/Browser access uses HTTPS and Authentik/);
+      await expect(explanation).toBeVisible();
+      const summaryBox = await notice.getByLabel('About legacy AMT connections').boundingBox();
+      const explanationBox = await explanation.boundingBox();
+      expect(explanationBox!.y).toBeGreaterThanOrEqual(summaryBox!.y + summaryBox!.height - 1);
       await page.getByRole('main').getByRole('button', { name: 'Add machine', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Add machine', exact: true })).toBeVisible();
       await expect(notice).toBeVisible();

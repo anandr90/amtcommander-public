@@ -103,3 +103,32 @@ func TestLiveTransportSettings(t *testing.T) {
 		t.Fatal("an unsupported automatic transport was accepted")
 	}
 }
+
+func TestTelemetrySettings(t *testing.T) {
+	none, err := telemetrySettings("", "")
+	if err != nil || none != nil {
+		t.Fatal("optional telemetry should be disabled")
+	}
+	path := filepath.Join(t.TempDir(), "mapping.json")
+	if _, err := telemetrySettings("", path); err == nil {
+		t.Fatal("unusable mapping accepted")
+	}
+	if _, err := telemetrySettings("https://metrics.example.test", path); err == nil {
+		t.Fatal("missing configured mapping accepted")
+	}
+	if _, err := telemetrySettings("https://metrics.example.test", ""); err != nil {
+		t.Fatal("AMT-only setup failed", err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := telemetrySettings("https://metrics.example.test", path); err == nil {
+		t.Fatal("invalid mapping accepted")
+	}
+	if err := os.WriteFile(path, []byte(`{"machine-id":{"job":"node","instance":"host.example.test:9100","interface":"eth0"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := telemetrySettings("https://metrics.example.test", path); err != nil {
+		t.Fatal("valid mapping rejected", err)
+	}
+}

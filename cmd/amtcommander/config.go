@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -17,10 +18,13 @@ import (
 	"strings"
 
 	"github.com/anandr90/amtcommander-public/internal/device"
+	"github.com/anandr90/amtcommander-public/internal/fleet"
 	"github.com/anandr90/amtcommander-public/internal/gateway"
+	"github.com/anandr90/amtcommander-public/internal/telemetry"
 )
 
 type settings struct {
+	telemetry                                                 fleet.TelemetryReader
 	access                                                    gateway.Access
 	listen, metrics, stateDir, webDir, grafana, trustRevision string
 	transport                                                 string
@@ -111,6 +115,10 @@ func readSettings() (settings, error) {
 			return s, errors.New("AMTC_GRAFANA_URL must be an HTTPS dashboard URL")
 		}
 	}
+	s.telemetry, err = telemetrySettings(os.Getenv("AMTC_PROMETHEUS_URL"), os.Getenv("AMTC_PROMETHEUS_MAP_FILE"))
+	if err != nil {
+		return s, err
+	}
 	if err = os.MkdirAll(s.stateDir, 0700); err != nil {
 		return s, err
 	}
@@ -162,4 +170,32 @@ func readSettings() (settings, error) {
 		return s, errors.New("credential storage key must be a base64-encoded 32-byte value")
 	}
 	return s, nil
+}
+
+func telemetrySettings(base, path string) (fleet.TelemetryReader, error) {
+	if base == "" {
+		if path != "" {
+			return nil, errors.New("AMTC_PROMETHEUS_MAP_FILE requires AMTC_PROMETHEUS_URL")
+		}
+		return nil, nil
+	}
+	mappings := "{}"
+	if path != "" {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, errors.New("cannot open telemetry host mappings")
+		}
+		defer f.Close()
+		const max = 256 << 10
+		b, err := io.ReadAll(io.LimitReader(f, max+1))
+		if err != nil || len(b) > max || strings.TrimSpace(string(b)) == "" {
+			return nil, errors.New("invalid telemetry host mapping file size")
+		}
+		mappings = string(b)
+	}
+	client, err := telemetry.New(base, mappings)
+	if err != nil {
+		return nil, errors.New("invalid Prometheus URL or host mappings")
+	}
+	return client, nil
 }
