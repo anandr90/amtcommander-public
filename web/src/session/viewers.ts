@@ -161,8 +161,13 @@ export function serialViewer(element: HTMLElement, callbacks: ViewerCallbacks): 
   const measure = document.createElement('canvas').getContext('2d')
   if (measure) measure.font = `13px ${fontFamily}`
   const cellWidth = measure?.measureText('M').width ?? 8
+  // Measure rendered cells so font metrics and browser zoom do not leave unused rows.
+  const screen = element.querySelector('.xterm-screen')
   const resize = new ResizeObserver(() => {
-    terminal.resize(Math.max(12, Math.floor(element.clientWidth / cellWidth) - 2), Math.max(4, Math.floor(element.clientHeight / 17)))
+    const bounds = screen?.getBoundingClientRect()
+    const width = bounds?.width ? bounds.width / terminal.cols : cellWidth
+    const height = bounds?.height ? bounds.height / terminal.rows : 17
+    terminal.resize(Math.max(12, Math.floor((element.clientWidth - 16) / width)), Math.max(4, Math.floor(element.clientHeight / height)))
   })
   resize.observe(element)
   terminal.attachCustomKeyEventHandler((event) => {

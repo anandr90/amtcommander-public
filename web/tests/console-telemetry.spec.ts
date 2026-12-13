@@ -104,9 +104,9 @@ test('aborts an obsolete range request on machine switch and hides telemetry in 
 
     await panel(page).getByRole('button', { name: '15m', exact: true }).click();
     await expect(panel(page).getByRole('img', { name: 'CPU usage over 15 minutes, percent' })).toBeVisible();
-    await page.getByRole('button', { name: 'Expand console', exact: true }).click();
+    await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click();
     await expect(panel(page)).toBeHidden();
-    await page.getByRole('button', { name: 'Restore console', exact: true }).click();
+    await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
     await expect(panel(page).getByRole('img', { name: 'CPU usage over 15 minutes, percent' })).toBeVisible();
   } finally {
     releaseHeldResponse();
@@ -168,4 +168,26 @@ test('range controls release active Serial input without disconnecting the conso
   await expect(serial.getByText('View only', { exact: true })).toBeVisible();
   await expect(serial.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
   await expect(panel(page).getByText('Machine telemetry is not configured.')).toBeVisible();
+});
+
+test('restores telemetry after a browser exit or a denied fullscreen request', async ({ page }) => {
+  await mockFleet(page);
+  await page.route(telemetryPath, route => route.fulfill({ json: reading(60, 12) }));
+  await page.goto('/');
+  await selectMachine(page, fixtures[0].name);
+  const enter = page.getByRole('button', { name: 'Enter fullscreen' });
+  await enter.click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(panel(page)).toBeVisible();
+  await page.evaluate(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new TypeError('Not allowed'));
+  });
+  await enter.click();
+  await expect(page.getByRole('button', { name: 'Exit fullscreen' })).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeVisible();
+  await expect(enter).toBeVisible();
 });

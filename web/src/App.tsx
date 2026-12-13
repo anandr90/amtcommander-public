@@ -168,7 +168,6 @@ export function App() {
   const page = route.page;
   const narrowScreen = '(max-width: 760px)';
   const [collapsed, setCollapsed] = useState(() => window.matchMedia(narrowScreen).matches);
-  const [expanded, setExpanded] = useState(false);
   const [intent, setIntent] = useState<PowerIntent>();
   const [retry, setRetry] = useState<Record<string, { before?: string | null; until: number; problem?: string }>>({});
   const [feedback, setFeedback] = useState('');
@@ -179,7 +178,6 @@ export function App() {
   const machine = fleet.machines.find(item => item.id === route.id);
   const machinePage = page === 'machine' && Boolean(machine);
   const activeView = route.view ?? (machine?.status === 'verified' ? 'desktop' : 'details');
-  const fleetHidden = expanded || collapsed;
   const receipt = machine && power.receipts[machine.id];
   const retryState = machine && retry[machine.id];
   const retryingIds = new Set(fleet.machines.filter(item => {
@@ -209,7 +207,6 @@ export function App() {
   useEffect(() => {
     const target = page + '/' + (route.id ?? '');
     if (target !== previousPage.current) {
-      setExpanded(false);
       if (window.matchMedia(narrowScreen).matches) setCollapsed(true);
       firstHeading.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
@@ -218,12 +215,10 @@ export function App() {
   }, [page, route.id]);
 
   function toggleRail(show: boolean) {
-    setExpanded(false);
     setCollapsed(!show);
     window.requestAnimationFrame(() => (show ? closeRail : reopen).current?.focus({ preventScroll: true }));
   }
   function move(hash: string) {
-    setExpanded(false);
     setFeedback('');
     if (window.matchMedia(narrowScreen).matches) setCollapsed(true);
     navigate(hash);
@@ -264,9 +259,9 @@ export function App() {
   }
 
   return (
-    <div className={`app-shell ${fleetHidden ? 'fleet-hidden' : ''} ${expanded ? 'console-expanded' : ''}`}>
+    <div className={`app-shell ${collapsed ? 'fleet-hidden' : ''}`}>
       <a className="skip-link" href="#workspace" onClick={event => { event.preventDefault(); firstHeading.current?.focus(); }}>Skip to workspace</a>
-      <aside className="sidebar" id="fleet" aria-label="Fleet" hidden={fleetHidden}>
+      <aside className="sidebar" id="fleet" aria-label="Fleet" hidden={collapsed}>
         <div className="brand">
           <button type="button" className="brand-home" aria-label="AMTCommander home" onClick={() => openPage('fleet')}>
             <svg viewBox="0 0 32 34" aria-hidden="true" className="brand-emblem"><path fill="currentColor" d="M1 12 24 1l7 4L8 16zm0 8 23-11 7 4L8 24zm0 8 23-11 7 4L8 32z"/></svg>
@@ -311,7 +306,7 @@ export function App() {
         <header className={'workspace-header hero-' + (page === 'machine' ? 'machine' : page === 'fleet' ? 'fleet' : 'secondary')}>
           <div className="hero-art" aria-hidden="true"><HardwareArt variant={page === 'fleet' ? 'fleet' : page === 'add' || page === 'edit' ? 'enroll' : 'machine'} /></div>
           <div className="hero-info">
-            <div className="hero-eyebrow">{fleetHidden && <button type="button" ref={reopen} className="reopen-fleet" aria-controls="fleet" aria-expanded="false" aria-label="Open machine list" title="Open machine list" onClick={() => toggleRail(true)}><Icon name="panel" /></button>}
+            <div className="hero-eyebrow">{collapsed && <button type="button" ref={reopen} className="reopen-fleet" aria-controls="fleet" aria-expanded="false" aria-label="Open machine list" title="Open machine list" onClick={() => toggleRail(true)}><Icon name="panel" /></button>}
               {page === 'fleet' || page === 'profiles' ? <span>Workspace</span> : <>
                 <button type="button" className="hero-crumb" onClick={() => openPage('fleet')}>Fleet</button>
                 <span aria-hidden="true">/</span>
@@ -374,7 +369,7 @@ export function App() {
               }} />
           ) : (
             <MachineConsole key={`${machine.id}/${activeView}`} machine={machine} mode={activeView}
-              stale={Boolean(fleet.problem)} expanded={expanded} onToggleExpanded={() => setExpanded(!expanded)}
+              stale={Boolean(fleet.problem)}
               onMachineUpdated={fleet.acceptMachine} onRefresh={fleet.refresh} onReviewDetails={() => setView('details')} />
           ))}
           {page === 'fleet' && <FleetOverview machines={fleet.machines} loaded={fleet.loaded} problem={Boolean(fleet.problem)} allowAdd={Boolean(fleet.config) && !fleet.problem}
@@ -400,8 +395,8 @@ export function App() {
   );
 }
 
-function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMachineUpdated, onRefresh, onReviewDetails }: {
-  machine: Machine; mode: 'desktop' | 'serial'; stale: boolean; expanded: boolean; onToggleExpanded: () => void;
+function MachineConsole({ machine, mode, stale, onMachineUpdated, onRefresh, onReviewDetails }: {
+  machine: Machine; mode: 'desktop' | 'serial'; stale: boolean;
   onMachineUpdated: (machine: Machine) => void; onRefresh: () => Promise<void>; onReviewDetails: () => void;
 }) {
   const [kvmTarget, setKvmTarget] = useState<KvmEnableTarget>();
@@ -422,7 +417,7 @@ function MachineConsole({ machine, mode, stale, expanded, onToggleExpanded, onMa
       </Notice>}
       <Suspense fallback={<div role="status" className="console-loading">Loading console…</div>}>
         <ConsoleSession machine={machine} stale={stale} onReviewDetails={onReviewDetails} machineId={machine.id} machineName={machine.name} managementAddress={machine.address} mode={mode}
-          available={!unavailableReason} unavailableReason={unavailableReason} expanded={expanded} onToggleExpanded={onToggleExpanded}
+          available={!unavailableReason} unavailableReason={unavailableReason}
           unavailableAction={listenerStatus && <Button variant="primary" icon="desktop" onClick={() => {
             setKvmEnabled(false);
             setKvmTarget({ id: machine.id, name: machine.name, address: machine.address, listenerStatus });

@@ -428,11 +428,11 @@ dialog::backdrop { background: #0b0907bd; }
 .workspace-content { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-width: 0; padding: 26px var(--gutter) 14px; flex: 1; }
 .console-content { padding-block: 18px 0; }
 .console-loading { display: grid; place-items: center; min-height: 42vh; color: var(--muted); }
-.console-expanded .workspace-header { min-height: auto; padding-block: 10px; }
-.console-expanded .hero-art { display: none; }
-.console-expanded .hero-machine h1 { font-size: clamp(28px,2vw,40px); }
-.console-expanded .hero-info { padding-right: 0; }
-.console-expanded .console-content { padding-inline: 10px; }
+/* Keep background controls out of the tab order in windowed fullscreen too. */
+body:has(.console-session-expanded) { overflow: hidden; }
+.app-shell:has(.console-session-expanded) :is(.sidebar, .skip-link, .workspace-header, .view-tabs, .workspace-footer),
+.console-content:has(.console-session-expanded) > :not(.console-session, dialog) { display: none; }
+.workspace:has(.console-session-expanded) { container-type: normal; }
 .workspace-footer { padding-inline: var(--gutter); margin-top: auto; }
 .transport-status { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 0; }
 .transport-status > svg { flex: none; width: 17px; height: auto; color: var(--gold); }

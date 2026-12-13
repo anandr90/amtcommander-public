@@ -117,10 +117,20 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   await expect(desktop.getByText('View only', { exact: true })).toBeVisible();
   await expect.poll(async () => desktop.getByLabel('Remote desktop screen').evaluate((screen: HTMLCanvasElement) =>
     (screen.getContext('2d')?.getImageData(0, 0, 1, 1).data[3] ?? 0))).toBe(255);
-  await desktop.getByRole('button', { name: 'Expand console' }).click();
+  await desktop.getByRole('button', { name: 'Enter fullscreen' }).click();
+  await expect.poll(() => desktop.evaluate(element => document.fullscreenElement === element)).toBe(true);
   await expect(page.getByRole('complementary', { name: 'Fleet' })).toBeHidden();
-  await expect(page.getByRole('main').getByText('node-01.example.test', { exact: true }).first()).toBeVisible();
-  await desktop.getByRole('button', { name: 'Restore console' }).click();
+  await expect(page.getByRole('navigation', { name: 'Machine views' })).toBeHidden();
+  const screen = desktop.getByLabel('Remote desktop screen');
+  await expect.poll(() => screen.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.x === 0 && rect.y === 0 && rect.width === innerWidth && rect.height === innerHeight;
+  })).toBe(true);
+  await desktop.getByRole('button', { name: 'Show console controls' }).click();
+  await expect(desktop.getByText('node-01.example.test', { exact: false }).first()).toBeVisible();
+  await desktop.getByRole('button', { name: 'Exit fullscreen' }).click();
+  await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await expect(page.getByRole('complementary', { name: 'Fleet' })).toBeVisible();
   await desktop.getByRole('button', { name: 'Take control' }).click();
   await expect(desktop.getByText('Control active', { exact: true })).toBeVisible();
   await page.keyboard.press('Shift+Escape');
@@ -132,6 +142,17 @@ test('enrolls and recovers machines, manages logins, confirms power, and operate
   await serial.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(serial.getByText('View only', { exact: true })).toBeVisible();
   await expect(serial.getByText('Typed input appears here.')).toBeVisible();
+  await serial.getByRole('button', { name: 'Enter fullscreen' }).click();
+  await expect.poll(() => serial.evaluate(element => document.fullscreenElement === element)).toBe(true);
+  await expect(serial.getByRole('button', { name: 'Show console controls' })).toBeVisible();
+  await expect.poll(() => serial.locator('.xterm-screen').evaluate(element => {
+    const { width, height } = element.getBoundingClientRect();
+    return Math.abs(innerHeight - height) < 36 && Math.abs(innerWidth - width) < 52;
+  })).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => !document.fullscreenElement)).toBe(true);
+  await expect(serial.getByRole('button', { name: 'Enter fullscreen' })).toBeVisible();
+  await expect(serial.getByText('View only', { exact: true })).toBeVisible();
   await serial.getByRole('button', { name: 'Take control' }).click();
   await expect(serial.getByText('Control active', { exact: true })).toBeVisible();
   await page.keyboard.type('echo fixture');

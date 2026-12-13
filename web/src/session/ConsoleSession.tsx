@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
-import { ArrowRight, Cable, Expand, Keyboard, Minimize, Monitor, Plug, Radio, Shield, ShieldCheck, Unplug } from 'lucide-react'
+import { ArrowRight, Cable, ChevronDown, Expand, Keyboard, Minimize, Monitor, Plug, Radio, Shield, ShieldCheck, Unplug } from 'lucide-react'
 import type { Machine } from '../api'
 import { HardwareArt } from '../HardwareArt'
 import { ConsoleTelemetry } from './ConsoleTelemetry'
@@ -15,9 +15,7 @@ interface ConsoleSessionProps {
   available: boolean
   unavailableReason?: string
   unavailableAction?: ReactNode
-  expanded: boolean
   stale?: boolean
-  onToggleExpanded: () => void
   onReviewDetails: () => void
 }
 
@@ -66,7 +64,7 @@ async function message(response: Response, fallback: string): Promise<string> {
 }
 
 export function ConsoleSession({
-  machine, machineId, machineName, managementAddress, mode, available, unavailableReason, unavailableAction, expanded, stale, onToggleExpanded, onReviewDetails,
+  machine, machineId, machineName, managementAddress, mode, available, unavailableReason, unavailableAction, stale, onReviewDetails,
 }: ConsoleSessionProps) {
   const [state, setState] = useState<State>('offline')
   const [error, setError] = useState('')
@@ -76,6 +74,9 @@ export function ConsoleSession({
   const [checkingCode, setCheckingCode] = useState(false)
   const [simulated, setSimulated] = useState(false)
   const [capturing, setCapturing] = useState(false)
+  const surface = useRef<HTMLElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const terminal = useRef<HTMLDivElement>(null)
   const connection = useRef<Connection>()
@@ -95,6 +96,7 @@ export function ConsoleSession({
       if (run.id) leave(run.id)
     }
     if (updateView) {
+      setToolsOpen(false)
       setState('offline')
       setCapturing(false)
       setConsentExpiry(0)
@@ -116,6 +118,52 @@ export function ConsoleSession({
     setCapturing(false)
     setState('viewing')
   }
+
+  async function enterFullscreen() {
+    const element = surface.current
+    if (!element) return
+    setToolsOpen(false)
+    if (document.fullscreenEnabled && element.requestFullscreen) {
+      try {
+        await element.requestFullscreen({ navigationUI: 'hide' })
+        setExpanded(document.fullscreenElement === element)
+        return
+      } catch {
+        // Embedded and mobile browsers can expose the API but deny the request.
+      }
+    }
+    if (element.isConnected) setExpanded(true)
+  }
+
+  function exitFullscreen() {
+    if (surface.current && document.fullscreenElement === surface.current) {
+      void document.exitFullscreen().catch(() => {
+        if (!document.fullscreenElement) setExpanded(false)
+      })
+    } else {
+      setExpanded(false)
+    }
+  }
+
+  useEffect(() => {
+    const element = surface.current
+    const sync = () => setExpanded(document.fullscreenElement === element)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (!surface.current || (!expanded && document.fullscreenElement !== surface.current)) return
+      if (event.key !== 'Escape' || event.shiftKey || document.querySelector('dialog[open]')) return
+      // Consume the local exit key before the canvas or terminal can forward it.
+      event.preventDefault()
+      event.stopPropagation()
+      exitFullscreen()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => window.removeEventListener('keydown', escape, true)
+  }, [expanded])
 
   useEffect(() => {
     const visibility = () => { if (document.hidden) release() }
@@ -307,6 +355,7 @@ export function ConsoleSession({
     if (!document.hasFocus() || document.hidden) return
     setError('')
     setCapturing(true)
+    setToolsOpen(false)
     run.wantsControl = true
     run.socket.send(JSON.stringify({ type: 'capture' }))
   }
@@ -341,18 +390,31 @@ export function ConsoleSession({
     if (connection.current?.wantsControl) event.preventDefault()
   }
 
+  const sendKeys = desktop && state === 'controlling' && (
+    <button className="button button-quiet" type="button" onMouseDown={holdFocus}
+      onClick={() => connection.current?.viewer?.specialKeys?.()}>Send Ctrl + Alt + Del</button>
+  )
+  const expandLabel = expanded ? 'Exit fullscreen' : 'Enter fullscreen'
   const expand = (
-    <button className="button button-quiet console-session-expand" type="button" onClick={onToggleExpanded}
-      aria-label={expanded ? 'Restore console' : 'Expand console'} title={expanded ? 'Restore console' : 'Expand console'}>
+    <button className="button button-quiet console-session-expand" type="button" onMouseDown={holdFocus} onClick={expanded ? exitFullscreen : enterFullscreen}
+      aria-label={expandLabel} title={expandLabel}>
       {expanded ? <Minimize size={16} aria-hidden /> : <Expand size={16} aria-hidden />}
     </button>
   )
 
   return (
-    <section className={`console-session${expanded ? ' console-session-expanded' : ''}`} aria-label={`${title} console for ${machineName}`}>
+    <section ref={surface} className={`console-session${expanded ? ' console-session-expanded' : ''}`} aria-label={`${title} console for ${machineName}`}>
       <div className="console-session-frame">
         {state !== 'offline' && (
-          <header className="console-session-toolbar">
+          <header className="console-session-toolbar" data-open={toolsOpen || undefined}>
+            {expanded && online && (
+              <button className="console-tools-handle" type="button" aria-expanded={toolsOpen}
+                title={status + ' · Console controls'} data-controlling={state === 'controlling' || undefined}
+                aria-label={toolsOpen ? 'Hide console controls' : 'Show console controls'}
+                onMouseDown={holdFocus} onClick={() => setToolsOpen(value => !value)}>
+                <ChevronDown size={16} aria-hidden />
+              </button>
+            )}
             <div className="console-session-heading">
               <ConsoleIcon size={18} aria-hidden />
               <div>
@@ -361,6 +423,8 @@ export function ConsoleSession({
               </div>
             </div>
             <div className="console-session-actions">
+              {expanded && online && <span role="status">{status}{state === 'controlling' && ' · Shift + Esc to release'}</span>}
+              {expanded && sendKeys}
               {online && <button className="button button-quiet" type="button" disabled={capturing} onMouseDown={holdFocus} onClick={capture}>
                 <Keyboard size={16} aria-hidden /> {state === 'controlling' ? 'Release control' : capturing ? 'Taking control…' : 'Take control'}
               </button>}
@@ -408,6 +472,7 @@ export function ConsoleSession({
             </form>
           )}
         </div>
+        {expanded && online && error && <p className="console-fullscreen-alert" role="alert">{error}</p>}
         <dl className="console-status-rail">
           <div>
             <dt>Verification</dt>
@@ -426,11 +491,11 @@ export function ConsoleSession({
             </dd>
           </div>
         </dl>
-        {online && <footer className="console-session-footer">
+        {online && !expanded && <footer className="console-session-footer">
           {simulated && <span>Simulated console</span>}
           {state === 'controlling' && <span><kbd>Shift + Esc</kbd> releases control</span>}
           {error && <span role="alert">{error}</span>}
-          {desktop && state === 'controlling' && <button className="button button-quiet" type="button" onMouseDown={holdFocus} onClick={() => connection.current?.viewer?.specialKeys?.()}>Send Ctrl + Alt + Del</button>}
+          {sendKeys}
         </footer>}
       </div>
       <ConsoleTelemetry machineId={machineId} hidden={expanded} />
