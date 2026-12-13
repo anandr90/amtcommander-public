@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, grafanaLink, RequestError, type Config, type Machine, type Operation, type PowerAction, type Profile } from './api';
-import { ChevronLeft, Layers3, LockKeyhole, LockKeyholeOpen, PanelsTopLeft, UsersRound } from 'lucide-react';
+import { CircleCheck, Clock3, Layers3, LockKeyhole, LockKeyholeOpen, Monitor, PanelLeftClose, PanelsTopLeft, Server, SquareTerminal, UsersRound } from 'lucide-react';
 import { Details } from './Details';
 import { FleetOverview, formatIndex, machineLink, machineVerification } from './FleetOverview';
 import { HardwareArt } from './HardwareArt';
@@ -19,6 +19,7 @@ const ConsoleSession = lazy(async () => {
 type View = 'desktop' | 'serial' | 'details';
 type Page = 'fleet' | 'machine' | 'add' | 'edit' | 'profiles';
 type Route = { page: Page; id?: string; view?: View };
+const viewIcons = { desktop: Monitor, serial: SquareTerminal, details: Server };
 const views: Array<{ id: View; label: string }> = [
   { id: 'desktop', label: 'Desktop' }, { id: 'serial', label: 'Serial' }, { id: 'details', label: 'Details' },
 ];
@@ -165,7 +166,6 @@ export function App() {
   const power = usePowerReceipts();
   const [route, navigate] = useWorkspaceRoute();
   const page = route.page;
-  const [remembered, setRemembered] = useState<string>();
   const narrowScreen = '(max-width: 760px)';
   const [collapsed, setCollapsed] = useState(() => window.matchMedia(narrowScreen).matches);
   const [expanded, setExpanded] = useState(false);
@@ -182,8 +182,14 @@ export function App() {
   const fleetHidden = expanded || collapsed;
   const receipt = machine && power.receipts[machine.id];
   const retryState = machine && retry[machine.id];
-  const retrying = Boolean(retryState && !retryState.problem && machine?.lastAttemptAt === retryState.before && retryState.until > Date.now());
-  const title = page === 'fleet' ? 'Fleet' : page === 'profiles' ? 'Shared logins' : page === 'edit' ? 'Edit machine' : page === 'add' ? 'Add machine' : machine?.name ?? 'Machine';
+  const retryingIds = new Set(fleet.machines.filter(item => {
+    const state = retry[item.id];
+    return state && !state.problem && item.lastAttemptAt === state.before && state.until > Date.now();
+  }).map(item => item.id));
+  const retryError = fleet.machines.filter(item => item.status === 'pending' && retry[item.id]?.problem)
+    .map(item => item.name + ' — ' + retry[item.id].problem).join(' ');
+  const model = [machine?.inventory?.manufacturer, machine?.inventory?.model].filter(Boolean).join(' ');
+  const title = page === 'fleet' ? 'Fleet overview' : page === 'profiles' ? 'Shared logins' : page === 'edit' ? 'Edit machine' : page === 'add' ? 'Add machine' : machine?.name ?? 'Machine';
   const index = formatIndex(fleet.machines.findIndex(item => item.id === route.id));
   const indicator = machine ? (fleet.problem ? { label: 'Unverified', tone: 'neutral' } : machineIndicator(machine)) : undefined;
   const fleetCounts = fleet.machines.reduce((counts, item) => {
@@ -228,8 +234,7 @@ export function App() {
     else move(next === 'add' ? '#/enroll' : next === 'profiles' ? '#/logins' : '#/fleet');
   }
   function chooseMachine(item: Machine, nextView?: View) {
-    setRemembered(item.id);
-    move(nextView ? '#/machines/' + encodeURIComponent(item.id) + '/' + nextView : machineLink(item));
+    move(machineLink(item, nextView));
   }
   function setView(next: View) {
     if (machine) chooseMachine(machine, next);
@@ -240,10 +245,10 @@ export function App() {
     setFeedback(page === 'edit' ? 'Machine updated' : 'Machine saved');
   }
 
-  async function retryMachine() {
-    if (!machine || retrying) return;
-    const id = machine.id;
-    const before = machine.lastAttemptAt;
+  async function retryMachine(item: Machine) {
+    const id = item.id;
+    if (retryingIds.has(id)) return;
+    const before = item.lastAttemptAt;
     setRetry((current) => ({ ...current, [id]: { before, until: Date.now() + 20000 } }));
     try {
       await api.retry(id);
@@ -267,7 +272,7 @@ export function App() {
             <svg viewBox="0 0 32 34" aria-hidden="true" className="brand-emblem"><path fill="currentColor" d="M1 12 24 1l7 4L8 16zm0 8 23-11 7 4L8 24zm0 8 23-11 7 4L8 32z"/></svg>
             <span>AMTCommander</span>
           </button>
-          <button type="button" ref={closeRail} className="rail-toggle" aria-controls="fleet" aria-expanded="true" aria-label="Collapse machine list" title="Collapse machine list" onClick={() => toggleRail(false)}><ChevronLeft size={20} /></button>
+          <button type="button" ref={closeRail} className="rail-toggle" aria-controls="fleet" aria-expanded="true" aria-label="Collapse machine list" title="Collapse machine list" onClick={() => toggleRail(false)}><PanelLeftClose size={17} aria-hidden="true" /></button>
         </div>
         <nav className="workspace-nav" aria-label="Workspace">
           <button type="button" className="rail-link" aria-current={page === 'fleet' ? 'page' : undefined} data-section={page === 'add' || undefined} onClick={() => openPage('fleet')}><PanelsTopLeft strokeWidth={1.65} aria-hidden="true" />Fleet</button>
@@ -286,12 +291,18 @@ export function App() {
           </div>
           {!fleet.machines.length && <p className="fleet-empty">{fleet.loaded ? 'No machines yet' : fleet.problem ? 'Fleet unavailable' : 'Loading fleet…'}</p>}
           <ul className="fleet-list">
-            {fleet.machines.map(item => <li key={item.id}>
-              <button type="button" className="fleet-machine" aria-label={item.name} title={item.name + ' · ' + item.address}
-                aria-current={route.id === item.id && (page === 'machine' || page === 'edit') ? 'page' : undefined} onClick={() => chooseMachine(item)}>
-                <span className="device-glyph" aria-hidden="true" /><strong>{item.name}</strong>
-              </button>
-            </li>)}
+            {fleet.machines.map(item => {
+              const verification = machineVerification(item, Boolean(fleet.problem));
+              const status = verification.tone === 'good' ? machineIndicator(item) : verification;
+              return <li key={item.id}>
+                <button type="button" className="fleet-machine" aria-label={item.name} aria-description={status.label}
+                  title={[item.name, item.address, status.label].join(' · ')}
+                  aria-current={route.id === item.id && (page === 'machine' || page === 'edit') ? 'page' : undefined} onClick={() => chooseMachine(item)}>
+                  <span className="device-glyph" aria-hidden="true" /><strong>{item.name}</strong>
+                  <span className={'machine-lamp lamp-' + status.tone} aria-hidden="true" />
+                </button>
+              </li>;
+            })}
           </ul>
         </div>
         <div className="fleet-footer"><UsersRound size={18} strokeWidth={1.6} aria-hidden="true" /><span>Fleet operators</span></div>
@@ -301,28 +312,41 @@ export function App() {
           <div className="hero-art" aria-hidden="true"><HardwareArt variant={page === 'fleet' ? 'fleet' : page === 'add' || page === 'edit' ? 'enroll' : 'machine'} /></div>
           <div className="hero-info">
             <div className="hero-eyebrow">{fleetHidden && <button type="button" ref={reopen} className="reopen-fleet" aria-controls="fleet" aria-expanded="false" aria-label="Open machine list" title="Open machine list" onClick={() => toggleRail(true)}><Icon name="panel" /></button>}
-              {page === 'fleet' || page === 'profiles' ? <span>Workspace</span> : <button type="button" className="hero-crumb" onClick={() => openPage('fleet')}>Fleet</button>}
-              <span aria-hidden="true">/</span><span>{page === 'machine' ? 'Machine ' + (machine ? index : '—') : page === 'edit' ? 'Edit machine' : page === 'add' ? 'Enrollment' : page === 'profiles' ? '02' : '01'}</span>
-              <i aria-hidden="true" />
+              {page === 'fleet' || page === 'profiles' ? <span>Workspace</span> : <>
+                <button type="button" className="hero-crumb" onClick={() => openPage('fleet')}>Fleet</button>
+                <span aria-hidden="true">/</span>
+                <span>{page === 'machine' ? 'Machine ' + (machine ? index : '—') : page === 'edit' ? 'Edit machine' : 'Enrollment'}</span>
+              </>}
             </div>
-            <h1 ref={firstHeading} tabIndex={-1}>{title}</h1>
+            <div className="hero-title">
+              <h1 ref={firstHeading} tabIndex={-1}>{title}</h1>
+              {machinePage && indicator && <span className={'hero-indicator flag-' + indicator.tone}>{indicator.label}</span>}
+            </div>
             {page === 'fleet' && <div className="fleet-summary">{fleet.loaded && !fleet.problem ? <>
-              <span>{fleet.machines.length} {fleet.machines.length === 1 ? 'machine' : 'machines'}</span><b aria-hidden="true">/</b><span>{fleetCounts.verified} verified</span><b aria-hidden="true">/</b><span>{fleetCounts.pending} pending</span>
-              {fleetCounts.attention > 0 && <><b aria-hidden="true">/</b><span>{fleetCounts.attention} to review</span></>}
+              <span>{fleet.machines.length} {fleet.machines.length === 1 ? 'machine' : 'machines'}</span>
+              <span className="verified"><CircleCheck size={16} aria-hidden="true" />{fleetCounts.verified} verified</span>
+              <span className="pending"><Clock3 size={16} aria-hidden="true" />{fleetCounts.pending} pending</span>
+              {fleetCounts.attention > 0 && <span>{fleetCounts.attention} to review</span>}
             </> : fleet.problem ? 'Fleet status unavailable' : 'Reading inventory…'}</div>}
-            {machinePage && machine && <div className="machine-header-line">
-              <code className="target-address">{machine.address}</code>
+            {machinePage && machine && <>
+              <div className="machine-header-line">
+                <code className="target-address">{machine.address}</code>
+                {model && <span className="machine-model">{model}</span>}
+              </div>
               <div className="header-actions">
-                {indicator && <span className={'hero-indicator flag flag-' + indicator.tone}><span>{indicator.label}</span></span>}
                 <PowerMenu key={machine.id} machine={machine} operation={receipt} disabled={Boolean(fleet.problem)} onAction={requestPower} />
               </div>
-            </div>}
+            </>}
             {page === 'profiles' && <p className="hero-subtitle">AMT credentials for the shared fleet.</p>}
           </div>
         </header>
         {machinePage && <nav className="view-tabs" aria-label="Machine views">
-          <span className="machine-index" aria-hidden="true">{index}</span>
-          {views.map(item => <button type="button" key={item.id} aria-current={activeView === item.id ? 'page' : undefined} onClick={() => setView(item.id)}>{item.label}</button>)}
+          {views.map(item => {
+            const ViewIcon = viewIcons[item.id];
+            return <button type="button" key={item.id} aria-current={activeView === item.id ? 'page' : undefined} onClick={() => setView(item.id)}>
+              <ViewIcon size={17} aria-hidden="true" />{item.label}
+            </button>;
+          })}
         </nav>}
         <div className={`workspace-content ${machinePage && activeView !== 'details' ? 'console-content' : ''}`}>
           {fleet.problem && <Notice title={fleet.config ? 'Fleet data could not be refreshed' : 'AMTCommander could not load'} tone="danger">
@@ -343,9 +367,8 @@ export function App() {
           )}
           {machinePage && machine && (activeView === 'details' ? (
             <Details key={machine.id} machine={machine} profile={fleet.profiles.find((profile) => profile.id === machine.profileId)}
-              historyUrl={grafanaLink(fleet.config?.grafanaUrl, machine.id)} retrying={retrying} retryError={retryState?.problem} onRetry={() => void retryMachine()} onEdit={() => openPage('edit')} onRemove={(removed) => {
+              historyUrl={grafanaLink(fleet.config?.grafanaUrl, machine.id)} retrying={retryingIds.has(machine.id)} retryError={retryState?.problem} onRetry={() => void retryMachine(machine)} onEdit={() => openPage('edit')} onRemove={(removed) => {
                 fleet.removeMachine(removed.id);
-                if (remembered === removed.id) setRemembered(undefined);
                 openPage('fleet');
                 setFeedback(`${removed.name} deleted from the fleet`);
               }} />
@@ -354,7 +377,8 @@ export function App() {
               stale={Boolean(fleet.problem)} expanded={expanded} onToggleExpanded={() => setExpanded(!expanded)}
               onMachineUpdated={fleet.acceptMachine} onRefresh={fleet.refresh} onReviewDetails={() => setView('details')} />
           ))}
-          {page === 'fleet' && <FleetOverview machines={fleet.machines} loaded={fleet.loaded} problem={Boolean(fleet.problem)} allowAdd={Boolean(fleet.config) && !fleet.problem} remembered={remembered} chooseMachine={chooseMachine} addMachine={() => openPage('add')} />}
+          {page === 'fleet' && <FleetOverview machines={fleet.machines} loaded={fleet.loaded} problem={Boolean(fleet.problem)} allowAdd={Boolean(fleet.config) && !fleet.problem}
+            retryMachine={retryMachine} retryingIds={retryingIds} retryError={retryError} chooseMachine={chooseMachine} addMachine={() => openPage('add')} />}
           {(page === 'machine' || page === 'edit') && !machine && !fleet.problem && (fleet.loaded ? <Notice title="Machine is no longer in this fleet" tone="warn"><Button onClick={() => openPage('fleet')}>Return to Fleet</Button></Notice> : <div className="loading" role="status">Loading machine…</div>)}
         </div>
         {fleet.config && <footer className="workspace-footer">

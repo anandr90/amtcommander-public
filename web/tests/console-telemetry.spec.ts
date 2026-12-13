@@ -50,13 +50,14 @@ test('shows aligned gaps and zero values and supports both time windows', async 
   await expect(card('CPU usage').getByText('0.0%')).toBeVisible();
   await expect(card('Memory used').getByText('No samples')).toBeVisible();
   await expect(card('Network I/O').getByText('0.00↓ Mb/s')).toBeVisible();
-  await expect(card('Network I/O').getByText('3.5 ↑ Mb/s · eth0')).toBeVisible();
+  await expect(card('Network I/O').getByText('↑ 3.5 Mb/s · eth0')).toBeVisible();
   await expect(telemetry.getByText('Off', { exact: true })).toBeVisible();
   await expect(telemetry.getByText('0s ago')).toBeVisible();
   await expect(telemetry.getByText('At window end', { exact: true })).toBeVisible();
 
   const cpuHistory = telemetry.getByRole('img', { name: 'CPU usage over 60 minutes, percent' });
   await expect(cpuHistory.locator('polyline')).toHaveCount(2);
+  await expect(cpuHistory.locator('polygon')).toHaveCount(2);
   await expect(cpuHistory.locator('circle')).toHaveCount(1);
   await telemetry.getByRole('button', { name: '15m', exact: true }).click();
   await expect(telemetry.getByRole('button', { name: '15m', exact: true })).toHaveAttribute('aria-pressed', 'true');

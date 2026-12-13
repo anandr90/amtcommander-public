@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { Activity, ArrowDownUp, Cpu, MemoryStick } from 'lucide-react';
 import { api, RequestError, type MachineTelemetry, type TelemetryMinutes } from '../api';
 import './telemetry.css';
 
@@ -12,6 +13,7 @@ const ranges = [{ value: 15, label: '15m' }, { value: 60, label: '1h' }] as cons
 const timestamp = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 });
+const windowTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function validReading(data: MachineTelemetry | undefined, minutes: TelemetryMinutes): data is MachineTelemetry {
   return Boolean(data && typeof data.hostMapped === 'boolean' && data.minutes === minutes && data.step === 60 &&
@@ -83,19 +85,39 @@ function plotRuns(samples: Samples, max: number): Point[][] {
 }
 
 function HistoryPlot({ series, max, label }: { series: PlotSeries[]; max: number; label: string }) {
+  const plotId = useId();
   if (series.every(({ samples }) => samples.every((sample) => sample === null))) {
     return <div className="telemetry-plot telemetry-plot-empty">No samples</div>;
   }
   return (
     <svg className="telemetry-plot" viewBox="0 0 180 30" preserveAspectRatio="none" role="img" aria-label={label}>
+      <defs>
+        {series.filter(({ color }) => color !== 'send').map(({ color }) => (
+          <linearGradient key={color} id={`${plotId}-${color}`} className={`telemetry-line-${color}`}
+            x2="0" y2="1" gradientUnits="objectBoundingBox">
+            <stop offset="0%" stopOpacity=".37" />
+            <stop offset="100%" stopOpacity=".02" />
+          </linearGradient>
+        ))}
+      </defs>
       <path className="telemetry-baseline" d="M0 29H180" vectorEffect="non-scaling-stroke" />
-      {series.map(({ samples, color }) =>
-        plotRuns(samples, max).map(([first, ...rest], index) => rest.length > 0 ? (
-          <polyline key={`${color}-${index}`} className={`telemetry-line telemetry-line-${color}`}
-            points={[first, ...rest].map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')}
-            vectorEffect="non-scaling-stroke" />
-        ) : <circle key={`${color}-${index}`} className={`telemetry-dot telemetry-line-${color}`} cx={first[0]} cy={first[1]} r="1.5" />)
-      )}
+      {series.map(({ samples, color }) => (
+        <g key={color} className={`telemetry-line-${color}`}>
+          {plotRuns(samples, max).map(([first, ...rest], index) => {
+            if (rest.length === 0) {
+              return <circle key={index} className="telemetry-dot" cx={first[0]} cy={first[1]} r="1.5" />;
+            }
+            const end = rest[rest.length - 1];
+            const points = [first, ...rest].map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+            return (
+              <g key={index}>
+                {color !== 'send' && <polygon fill={`url(#${plotId}-${color})`} points={`${first[0]},29 ${points} ${end[0]},29`} />}
+                <polyline className="telemetry-line" points={points} vectorEffect="non-scaling-stroke" />
+              </g>
+            );
+          })}
+        </g>
+      ))}
     </svg>
   );
 }
@@ -120,9 +142,10 @@ function MetricCard({ title, detail, samples, color, minutes }: {
   minutes: TelemetryMinutes;
 }) {
   const value = last(samples);
+  const Icon = color === 'cpu' ? Cpu : MemoryStick;
   return (
     <div className="telemetry-card">
-      <h4>{title}</h4>
+      <h4><Icon size={15} aria-hidden="true" />{title}</h4>
       <div className="telemetry-readout" title={value === null ? 'No sample at the end of this window' : undefined}>
         {readout(value, (number) => number.toFixed(1))}<small>%</small>
       </div>
@@ -138,7 +161,7 @@ function NetworkCard({ data }: { data: MachineTelemetry }) {
   const tx = last(data.tx);
   return (
     <div className="telemetry-card telemetry-card-network">
-      <h4>Network I/O</h4>
+      <h4><ArrowDownUp size={15} aria-hidden="true" />Network I/O</h4>
       <div className="telemetry-readout" title={rx === null ? 'No receive sample at the end of this window' : undefined}>
         {readout(rx, transfer)}<small>↓ Mb/s</small>
       </div>
@@ -146,7 +169,7 @@ function NetworkCard({ data }: { data: MachineTelemetry }) {
         label={`Network over ${data.minutes} minutes in megabits per second. Receive is solid and send is dashed.`}
         max={maximum} series={[{ samples: data.rx, color: 'receive' }, { samples: data.tx, color: 'send' }]} />
       <p className="telemetry-note" title={tx === null ? 'No send sample at the end of this window' : undefined}>
-        {readout(tx, transfer)} ↑ Mb/s{data.iface && <> · <code>{data.iface}</code></>}
+        ↑ {readout(tx, transfer)} Mb/s{data.iface && <> · <code>{data.iface}</code></>}
       </p>
     </div>
   );
@@ -171,26 +194,31 @@ function formatAge(value: number | null) {
 
 function PowerHistory({ data }: { data: MachineTelemetry }) {
   const power = data.power.map(powerState);
+  const end = new Date(data.end * 1000);
+  const currentPower = power.at(-1);
   const counts = ['On', 'Off', 'Sleep', 'Unknown'].map((state) => {
     const count = power.filter((value) => value === state).length;
     return count > 0 ? `${count} ${state.toLowerCase()}` : '';
   }).filter(Boolean).join(', ');
   return (
     <div className="telemetry-amt">
-      <div>
+      <div className="telemetry-power-summary">
         <h4>AMT power history</h4>
         <div className="telemetry-power">
-          <strong>{power.every((state) => state === 'Unknown') ? 'No samples' : powerState(last(data.power))}</strong>
+          <strong data-state={currentPower?.toLowerCase()}>{power.every((state) => state === 'Unknown') ? 'No samples' : currentPower}</strong>
           <span className="telemetry-band" role="img" aria-label={`Power over ${data.minutes} minutes, samples: ${counts}`}>
             {power.map((state, index) => <i key={index} data-state={state.toLowerCase()} aria-hidden="true" />)}
           </span>
         </div>
       </div>
-      <div>
+      <div className="telemetry-verification-summary">
         <h4>Last AMT verification</h4>
-        <strong>{formatAge(last(data.age))}</strong>
-        <p className="telemetry-note">At window end</p>
+        <div className="telemetry-verification-age">
+          <strong>{formatAge(last(data.age))}</strong>
+          <p className="telemetry-note">At window end</p>
+        </div>
       </div>
+      <p className="telemetry-note telemetry-window">Updated · <time dateTime={end.toISOString()} title={timestamp.format(end)}>{windowTime.format(end)}</time></p>
     </div>
   );
 }
@@ -209,19 +237,17 @@ function TelemetryHistory({ machineId, minutes }: { machineId: string; minutes: 
   }
 
   const { data, refreshFailed } = result;
-  const end = new Date(data.end * 1000);
   return (
     <>
       {refreshFailed && <p className="telemetry-message" role="status">Could not refresh telemetry. Showing the last available window.</p>}
       {data.hostMapped ? (
         <div className="telemetry-metrics">
-          <MetricCard title="CPU usage" detail="Busy · 5m rate" samples={data.cpu} color="cpu" minutes={minutes} />
-          <MetricCard title="Memory used" detail="Excludes available" samples={data.mem} color="memory" minutes={minutes} />
+          <MetricCard title="CPU usage" detail="5 min average" samples={data.cpu} color="cpu" minutes={minutes} />
+          <MetricCard title="Memory used" detail="Of total memory" samples={data.mem} color="memory" minutes={minutes} />
           <NetworkCard data={data} />
         </div>
       ) : <p className="telemetry-message">CPU, memory, and network metrics are not mapped for this machine.</p>}
       <PowerHistory data={data} />
-      <p className="telemetry-note telemetry-window">Window ending <time dateTime={end.toISOString()}>{timestamp.format(end)}</time> · {minutes} min</p>
     </>
   );
 }
@@ -232,10 +258,8 @@ export function ConsoleTelemetry({ machineId, hidden }: { machineId: string; hid
   return (
     <section className="console-telemetry" aria-labelledby={heading} hidden={hidden}>
       <header className="telemetry-header">
-        <div>
-          <p className="telemetry-source">Prometheus</p>
-          <h3 id={heading}>Machine telemetry</h3>
-        </div>
+        <h3 id={heading}>Machine telemetry</h3>
+        <p className="telemetry-source"><Activity size={14} aria-hidden="true" />Prometheus</p>
         <div className="telemetry-ranges" role="group" aria-label="History window">
           {ranges.map((range) => (
             <button key={range.value} type="button" aria-pressed={minutes === range.value}

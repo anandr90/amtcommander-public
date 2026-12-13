@@ -21,7 +21,7 @@ for (const { label, status, detail } of cases) {
     const desktop = page.getByRole('region', { name: 'Desktop console for Test unit' });
     await expect(desktop.getByText(detail, { exact: false })).toBeVisible();
     await expect(desktop.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
-    await desktop.getByRole('button', { name: 'Review machine details', exact: true }).click();
+    await desktop.getByRole('button', { name: 'Machine details', exact: true }).click();
     const consoles = page.getByRole('region', { name: 'Power and consoles' });
     const kvm = consoles.locator('dl > div').filter({ has: page.getByText('Remote Desktop (KVM)', { exact: true }) });
     await expect(kvm.getByText(label, { exact: true })).toBeVisible();

@@ -38,16 +38,16 @@
   display: flex;
   align-items: center;
   gap: clamp(10px, 1.3vw, 22px);
-  font-size: clamp(24px, 2.8vw, 43px);
-  font-weight: 710;
-  letter-spacing: -.045em;
-  line-height: 1.09;
+  font-size: 24px;
+  font-weight: 610;
+  letter-spacing: -.035em;
+  line-height: 1.15;
 }
 
 .enrollment-step h2 > span {
   flex: none;
   color: var(--gold, #ffb83e);
-  font: 520 clamp(15px, 1.64vw, 26px)/1 var(--mono);
+  font: 550 15px/1 var(--mono);
   letter-spacing: 0;
 }
 
@@ -59,19 +59,20 @@
 }
 
 .enrollment-step label {
-  font-size: clamp(14px, 1.35vw, 21px);
+  font-size: 14px;
+  line-height: 1.45;
   font-weight: 450;
 }
 
 .enrollment-step input,
 .enrollment-step select,
 .profile-form fieldset input {
-  min-height: clamp(43px, 3.4vw, 54px);
-  border: 1px solid var(--muted, #c5b9aa);
-  border-radius: 4px;
+  min-height: 44px;
+  border: 1px solid #61574b;
+  border-radius: 7px;
   padding: 7px 14px;
-  background: var(--viewer, #0b0b0c);
-  font-size: clamp(15px, 1.55vw, 24px);
+  background: #141311;
+  font-size: 15px;
 }
 
 .enrollment-step .field-help,
@@ -83,28 +84,28 @@
 .enrollment-source {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid var(--muted, #c5b9aa);
-  border-radius: 4px;
+  border: 1px solid #797064;
+  border-radius: 7px;
 }
 
 .enrollment-source .button {
   justify-content: flex-start;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
   border: 0;
-  border-radius: 0;
-  min-height: clamp(41px, 3.4vw, 54px);
+  border-radius: 6px;
+  min-height: 44px;
   padding: 6px clamp(8px, 1.2vw, 17px);
   text-align: left;
   background: transparent;
   color: var(--paper, #f3ece2);
-  font-size: clamp(13px, 1.34vw, 21px);
+  font-size: 15px;
   line-height: 1.16;
 }
 
 .enrollment-source .button + .button {
-  border-inline-start: 1px solid var(--muted, #c5b9aa);
+  border-inline-start: 1px solid #797064;
 }
 
 .enrollment-source .button::before {
@@ -118,13 +119,13 @@
 
 .enrollment-source .button[aria-pressed=true] {
   color: #17110b;
-  background: var(--gold, #ffb83e);
-  font-weight: 700;
+  background: #efbb68;
+  font-weight: 650;
 }
 
 .enrollment-source .button[aria-pressed=true]::before {
   background-color: currentColor;
-  box-shadow: inset 0 0 0 2px var(--gold, #ffb83e);
+  box-shadow: inset 0 0 0 2px #efbb68;
 }
 
 .enrollment-source .button:hover:not(:disabled):not([aria-pressed=true]) {
@@ -172,8 +173,8 @@
 
 .enrollment-shared > .button {
   justify-self: start;
-  min-height: 38px;
-  padding-inline: 0;
+  min-height: 44px;
+  padding-inline: 2px;
 }
 
 .enrollment-cancel {
@@ -192,22 +193,22 @@
 
 .connection-test {
   display: grid;
-  align-content: start;
+  align-content: center;
   gap: clamp(14px, 1.65vw, 25px);
-  min-height: 100%;
+  min-height: 280px;
   min-width: 0;
   padding: clamp(19px, 2.35vw, 37px);
-  border: 1px solid #4c3127;
-  border-radius: 3px;
-  background: linear-gradient(135deg, #3b2118 0%, #2e1a14 100%);
+  border: 1px solid #4b392a;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at right top, #3f2b1e, #201a16 70%);
 }
 
 .connection-test-label {
   display: flex;
   align-items: center;
   gap: clamp(11px, 1.3vw, 23px);
-  color: var(--paper, #f3ece2);
-  font: 500 clamp(12px, 1.23vw, 19px)/1.2 var(--mono);
+  color: #d2b487;
+  font: 500 12px/1.2 var(--mono);
   text-transform: uppercase;
   letter-spacing: .09em;
   white-space: nowrap;
@@ -230,8 +231,8 @@
 }
 
 .connection-test-icon {
-  width: clamp(45px, 7vw, 105px);
-  height: clamp(45px, 5.2vw, 78px);
+  width: 55px;
+  height: 50px;
   color: var(--gold, #ffb83e);
 }
 
@@ -239,15 +240,17 @@
 .connection-test-danger .connection-test-icon { color: var(--danger, #efa392); }
 
 .connection-test-result h2 {
-  font-size: clamp(26px, 3.35vw, 57px);
-  font-weight: 740;
-  line-height: 1.03;
-  letter-spacing: -.045em;
+  font-size: 24px;
+  font-weight: 610;
+  line-height: 1.15;
+  letter-spacing: -.035em;
 }
 
 .connection-test-result > p {
   max-width: 46ch;
-  font: clamp(13px, 1.42vw, 22px)/1.46 var(--mono);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
   color: var(--paper, #f3ece2);
   overflow-wrap: anywhere;
 }
@@ -269,9 +272,10 @@
 }
 
 .connection-test-actions .button {
-  min-height: clamp(43px, 3.8vw, 61px);
-  padding-inline: clamp(12px, 1.35vw, 24px);
-  font-size: clamp(14px, 1.38vw, 23px);
+  min-height: 44px;
+  border-radius: 7px;
+  padding-inline: clamp(12px, 1.35vw, 21px);
+  font-size: 15px;
 }
 
 .connection-test-actions .button.connection-test-again {
@@ -279,26 +283,6 @@
   color: var(--paper, #f3ece2);
   text-decoration: underline;
   text-underline-offset: 6px;
-}
-
-@media (max-width: 900px) {
-  .machine-editor-form > fieldset.machine-editor-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .connection-test {
-    min-height: 300px;
-  }
-}
-
-@media (max-width: 500px) {
-  .enrollment-step .field-pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .connection-test {
-    min-height: 260px;
-  }
 }
 
 .details.details-editorial {
@@ -314,8 +298,6 @@
 
 .detail-panel {
   min-width: 0;
-  border-block-start: 1px solid var(--line, #695d54);
-  padding-block: 18px 0;
 }
 
 .detail-panel .section-heading {
@@ -326,8 +308,8 @@
 
 .detail-panel .section-heading h2,
 .library-heading h2 {
-  font-size: clamp(23px, 2.2vw, 34px);
-  font-weight: 710;
+  font-size: 24px;
+  font-weight: 610;
   line-height: 1.12;
   letter-spacing: -.045em;
 }
@@ -352,13 +334,25 @@
 
 .detail-panel .facts > div {
   grid-template-columns: minmax(112px, .9fr) minmax(0, 1.1fr);
-  padding-block: clamp(7px, .8vw, 12px);
-  font-size: clamp(13px, 1.1vw, 17px);
+  padding-block: 11px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.detail-panel .facts dd,
+.library-profile .facts dd {
+  font-weight: 510;
+  overflow-wrap: anywhere;
 }
 
 .detail-panel .facts dt,
 .library-profile .facts dt {
-  font-family: var(--mono);
+  font-family: inherit;
+  color: var(--muted, #bdb3a7);
+}
+
+.detail-panel .facts time {
+  font-variant-numeric: tabular-nums;
 }
 
 .detail-panel .detail-actions {
@@ -375,8 +369,27 @@
   color: var(--muted, #c5b9aa);
 }
 
-.details-editorial .inventory-card {
-  padding-block-end: 4px;
+.detail-panel,
+.machine-editor-fields,
+.library-profile.profile,
+.profiles-library .empty-library {
+  padding: 22px 25px;
+  border: 1px solid var(--line, #39332e);
+  border-radius: 12px;
+  background: #1a1815;
+}
+
+.detail-panel .facts > div:last-child {
+  border-bottom: 0;
+}
+
+.detail-panel .facts:has(+ .detail-actions) > div:last-child {
+  border-bottom: 1px solid var(--line, #39332e);
+}
+
+.detail-panel .facts .chip {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .library-heading {
@@ -386,11 +399,11 @@
   justify-content: space-between;
   gap: 14px 20px;
   padding-block-end: 16px;
-  border-block-end: 1px solid var(--line, #695d54);
 }
 
 .profiles-library .profile-list {
-  display: block;
+  display: grid;
+  gap: 12px;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -402,14 +415,12 @@
   align-items: start;
   gap: 14px 22px;
   min-width: 0;
-  padding: clamp(16px, 1.8vw, 27px) 0;
-  border: 0;
-  border-block-end: 1px solid var(--line, #695d54);
-  border-radius: 0;
-  background: transparent;
 }
 
 .library-profile .profile-header {
+  position: relative;
+  padding-inline-start: 36px;
+  min-height: 27px;
   justify-content: flex-start;
   align-items: center;
   gap: 9px 13px;
@@ -418,13 +429,15 @@
 .library-profile .profile-header h3 {
   min-width: 0;
   color: var(--paper, #f3ece2);
-  font-size: clamp(20px, 1.9vw, 29px);
-  font-weight: 680;
+  font-size: 20px;
+  font-weight: 620;
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
 
 .library-profile-icon {
+  position: absolute;
+  inset: 0 auto auto 0;
   display: grid;
   place-items: center;
   width: 27px;
@@ -441,7 +454,7 @@
   grid-template-columns: minmax(103px, 150px) minmax(0, 1fr);
   padding-block: 6px;
   border: 0;
-  font-size: clamp(13px, 1.03vw, 16px);
+  font-size: 14px;
 }
 
 .library-profile .profile-actions {
@@ -452,7 +465,7 @@
   display: grid;
   justify-items: start;
   gap: 9px;
-  padding-block: 27px;
+  padding-block: 24px;
   color: var(--muted, #c5b9aa);
 }
 
@@ -464,7 +477,7 @@
 
 .profiles-library .empty-library h3 {
   color: var(--paper, #f3ece2);
-  font-size: clamp(18px, 1.9vw, 25px);
+  font-size: 20px;
 }
 
 dialog[open] {
@@ -472,8 +485,8 @@ dialog[open] {
   max-width: none;
   max-height: calc(100dvh - 28px);
   border: 1px solid var(--line, #695d54);
-  border-radius: 3px;
-  background: #211512;
+  border-radius: 12px;
+  background: #1d1915;
   color: var(--paper, #f3ece2);
   box-shadow: 0 24px 70px #0009;
 }
@@ -493,31 +506,35 @@ dialog[open] .dialog-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: clamp(86px, 9vw, 117px);
+  min-height: 74px;
   margin: 0 calc(-1 * var(--dialog-gutter)) 5px;
   padding: 14px var(--dialog-gutter);
-  border-block-end: 3px solid var(--gold, #ffb83e);
-  color: #14100d;
-  background: #f0e3d1;
+  border-block-end: 1px solid var(--line, #39332e);
+  color: var(--paper, #f3ece2);
+  background: #27221c;
 }
 
 dialog[open] .dialog-heading h2 {
   color: inherit;
-  font-size: clamp(27px, 3.5vw, 44px);
-  font-weight: 730;
-  line-height: 1;
-  letter-spacing: -.05em;
+  font-size: clamp(22px, 2.3vw, 27px);
+  font-weight: 620;
+  line-height: 1.16;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
 }
 
 dialog[open] .dialog-heading .button {
   align-self: center;
-  color: #241810;
+  color: var(--muted, #c5b9aa);
+  flex: none;
+  width: 44px;
+  min-height: 44px;
   margin: 0;
 }
 
 dialog[open] .dialog-heading .button:hover:not(:disabled) {
-  background: #2e1d1320;
-  color: #241810;
+  background: #ffffff0f;
+  color: var(--paper, #f3ece2);
 }
 
 dialog[open] .dialog-inner > .facts {
@@ -531,7 +548,7 @@ dialog[open] .dialog-inner > .facts > div {
 }
 
 dialog[open] .dialog-inner > .facts dt {
-  font-family: var(--mono);
+  font-family: inherit;
 }
 
 dialog[open] .dialog-inner > p {
@@ -549,7 +566,8 @@ dialog[open] .listener-confirmation {
   display: flex;
   gap: 12px;
   align-items: center;
-  padding-block: 5px;
+  min-height: 44px;
+  padding-block: 7px;
   font-size: 14px;
 }
 
@@ -563,30 +581,94 @@ dialog[open] .listener-confirmation input {
 }
 
 .power-receipt[aria-label] {
-  border-radius: 2px;
+  border-radius: 9px;
 }
 
-@media (max-width: 850px) {
-  .details-editorial .details-grid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 410px) {
+  dialog[open] .actions .button {
+    flex: 1 1 auto;
   }
 }
 
-@media (max-width: 620px) {
+.machine-editor,
+.profiles-library,
+.details.details-editorial {
+  container-type: inline-size;
+}
+
+.enrollment-step-heading .chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.library-profile-data {
+  min-width: 0;
+}
+
+@container (max-width: 720px) {
+  .details-editorial .details-grid,
+  .machine-editor-form > fieldset.machine-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .connection-test {
+    min-height: 240px;
+  }
+}
+
+@container (max-width: 480px) {
+  .machine-editor-fields,
+  .detail-panel,
+  .library-profile.profile,
+  .profiles-library .empty-library {
+    padding: 18px 16px;
+  }
+
+  .enrollment-step .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-panel .facts > div {
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  }
+
+  .detail-panel .facts dt {
+    overflow-wrap: anywhere;
+  }
+
   .library-profile.profile {
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
   }
+
   .library-profile .profile-actions {
     justify-content: flex-start;
   }
 }
 
-@media (max-width: 410px) {
-  .detail-panel .facts > div {
-    grid-template-columns: minmax(95px, .85fr) minmax(0, 1.15fr);
+@media (pointer: coarse) {
+  .enrollment-step input,
+  .enrollment-step select,
+  .profile-form fieldset input {
+    font-size: 16px;
   }
+
+  .detail-actions .button,
+  .library-profile .button,
   dialog[open] .actions .button {
-    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: show-interior-dialog 140ms ease-out;
+  }
+
+  @keyframes show-interior-dialog {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }

@@ -41,12 +41,16 @@ test('shows fresh, stale and pending readings from the fleet response and update
   await supplyFleet(page, () => machines);
   await page.goto('/');
   const { main, row } = overview(page);
-  await expect(main.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Fleet overview', level: 1, exact: true })).toBeVisible();
   await expect(row(online.name)).toContainText(online.address);
   await expect(row(online.name).getByText('Verified', { exact: true })).toBeVisible();
   await expect(row(stale.name).getByText('Stale', { exact: true })).toBeVisible();
   await expect(row(stale.name).getByText('Verified', { exact: true })).toBeHidden();
   await expect(row(pending.name).getByText('Pending', { exact: true })).toBeVisible();
+  await expect(row(online.name).locator('time')).toHaveAttribute('datetime', recent);
+  await expect(row(online.name).locator('time')).toHaveText(/^[0-9]+[sm] ago$/);
+  await expect(row(stale.name).locator('time')).toHaveAttribute('datetime', expired);
+  await expect(row(pending.name).getByText('—', { exact: true })).toBeVisible();
   await expect(row(online.name).getByRole('cell', { name: 'Power On', exact: true })).toBeVisible();
   await expect(row(stale.name).getByRole('cell', { name: 'Power Unknown', exact: true })).toBeVisible();
   await expect(row(pending.name).getByRole('cell', { name: 'Power Unknown', exact: true })).toBeVisible();
@@ -60,7 +64,7 @@ test('shows fresh, stale and pending readings from the fleet response and update
   await expect(row(stale.name).getByText('Stale', { exact: true })).toBeHidden();
   await expect(main.getByText('2 verified', { exact: true })).toBeVisible();
   await expect(main.getByText('1 to review', { exact: true })).toBeHidden();
-  await expect(main.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Fleet overview', level: 1, exact: true })).toBeVisible();
 
   machines = undefined;
   await expect(main.getByText('Fleet status unavailable', { exact: true })).toBeVisible();
@@ -100,7 +104,7 @@ test('opens the selected inventory row and restores the fleet with browser Back'
   await expect(main.getByRole('heading', { name: online.name, level: 1, exact: true })).toBeVisible();
   expect(sessions).toBe(0);
   await page.goBack();
-  await expect(main.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Fleet overview', level: 1, exact: true })).toBeVisible();
   await expect(open(stale.name)).toBeVisible();
 });
 
@@ -109,15 +113,27 @@ test('keeps the mobile page within the viewport and opens a machine from the rai
   const longAddress = 'very-long-amt-hostname-for-a-small-mobile-viewport.management.inventory.example.test';
   const machine = { ...online, name: longName, address: longAddress };
   await page.setViewportSize({ width: 375, height: 812 });
-  await supplyFleet(page, () => [machine, pending]);
+  let machines = [machine, pending];
+  let retryRequests = 0;
+  await supplyFleet(page, () => machines);
+  await page.route('**/api/machines/qa-pending/retry', (route) => {
+    retryRequests++;
+    machines = [machine, { ...online, id: pending.id, name: pending.name, address: pending.address }];
+    return route.fulfill({ status: 202, json: { attemptId: 'qa-retry' } });
+  });
   await page.goto('/');
-  const { main, open } = overview(page);
+  const { main, open, row } = overview(page);
   const rail = page.getByRole('complementary', { name: 'Fleet' });
   const toggle = page.getByRole('button', { name: 'Open machine list', exact: true });
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
-  await expect(main.getByRole('heading', { name: 'Fleet', level: 1 })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Fleet overview', level: 1, exact: true })).toBeVisible();
   await expect(open(longName)).toBeVisible();
+  await expect(row(longName).getByRole('link', { name: 'Open Desktop for ' + longName })).toBeHidden();
+  await row(pending.name).getByRole('button', { name: 'Retry now for ' + pending.name, exact: true }).click();
+  await expect(row(pending.name).getByText('Verified', { exact: true })).toBeVisible();
+  expect(retryRequests).toBe(1);
+  await expect(main.getByRole('heading', { name: 'Fleet overview', level: 1, exact: true })).toBeVisible();
   await expect(rail).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(overflow).toBeLessThanOrEqual(1);
@@ -131,4 +147,61 @@ test('keeps the mobile page within the viewport and opens a machine from the rai
   await expect(main.getByRole('heading', { name: longName, level: 1, exact: true })).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(overflow).toBeLessThanOrEqual(1);
+});
+
+test('opens the requested console tab without connecting and keeps the entire row clickable', async ({ page }) => {
+  await supplyFleet(page, () => [online, pending]);
+  let sessions = 0;
+  await page.route('**/api/machines/*/sessions', (route) => {
+    sessions++;
+    return route.fulfill({ status: 409 });
+  });
+  await page.goto('/');
+  const { main, row } = overview(page);
+  for (const [label, mode] of [['Serial', 'serial'], ['Desktop', 'desktop']]) {
+    const shortcut = row(online.name).getByRole('link', { name: 'Open ' + label + ' for ' + online.name, exact: true });
+    await shortcut.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp('/' + mode + '$'));
+    await expect(main.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-current', 'page');
+    expect(sessions).toBe(0);
+    await page.goBack();
+  }
+
+  const address = row(pending.name).getByRole('cell', { name: pending.address });
+  await expect(address).toBeVisible();
+  const bounds = await address.boundingBox();
+  if (!bounds) throw new Error('The pending machine address has no clickable bounds.');
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(page).toHaveURL(/qa-pending\/details$/);
+  expect(sessions).toBe(0);
+});
+
+test('tracks connection retries independently on two pending rows', async ({ page }) => {
+  const other = { ...pending, id: 'qa-other-pending', name: 'Kestrel', address: '192.0.2.13' };
+  let machines = [pending, other];
+  const firstRetry = Promise.withResolvers<void>();
+  await supplyFleet(page, () => machines);
+  await page.route('**/api/machines/*/retry', async (route) => {
+    const item = route.request().url().includes('/' + pending.id + '/') ? pending : other;
+    if (item === pending) await firstRetry.promise;
+    machines = machines.map(machine => machine.id === item.id ? {
+      ...machine, status: 'verified', lastResult: 'success', lastAttemptAt: new Date().toISOString(),
+      lastSuccessAt: new Date().toISOString(), capabilitiesCurrent: true,
+    } : machine);
+    return route.fulfill({ status: 202, json: { attemptId: 'retry-' + item.id } });
+  });
+  await page.goto('/');
+  const { row } = overview(page);
+
+  try {
+    await row(pending.name).getByRole('button', { name: 'Retry now for ' + pending.name }).click();
+    await expect(row(pending.name).getByRole('button', { name: 'Checking ' + pending.name })).toBeDisabled();
+    await row(other.name).getByRole('button', { name: 'Retry now for ' + other.name }).click();
+    await expect(row(other.name).getByText('Verified', { exact: true })).toBeVisible();
+    await expect(row(pending.name).getByRole('button', { name: 'Checking ' + pending.name })).toBeDisabled();
+  } finally {
+    firstRetry.resolve();
+  }
+  await expect(row(pending.name).getByText('Verified', { exact: true })).toBeVisible();
 });
